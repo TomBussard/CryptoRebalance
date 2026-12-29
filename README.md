@@ -1,58 +1,78 @@
 # CryptoRebalance
 
-**An object-oriented Python engine for building and backtesting long-only crypto portfolios.** A `Strategy` combines a signal that picks assets, a rule that sizes each position and an optional rule that decides how much to invest. The same engine runs a capped market index, a momentum portfolio or a low-volatility basket with a Bitcoin trend filter.
+**An object-oriented Python backtesting engine with 34 scenarios across a universe of 18 crypto assets.** A `Strategy` object combines rules for asset selection, position sizing and market exposure. Changing those rules lets us build a capped market index, pick DeFi tokens by momentum or rotate between Bitcoin, altcoins and USDT.
 
-I built this with **Daphné Lotterie and Clement Calviac** at Université Paris Dauphine – PSL. The [Python example](example.py) and the Flask dashboard use the same backtester.
+I built this project with **Daphné Lotterie and Clement Calviac** at Université Paris Dauphine – PSL. The Python API and the local Flask dashboard share the same portfolio and trading logic.
 
-[Strategy comparison](#four-strategies-from-two-decisions) · [Object model](#object-oriented-design) · [Portfolio maths](#from-prices-to-weights) · [Run locally](#run-locally)
+[Browse the 34 scenarios](#the-34-scenarios) · [Object model](#object-oriented-design) · [Dashboard](#inside-the-dashboard) · [Portfolio maths](#from-prices-to-weights) · [Run locally](#run-locally)
 
-## Four strategies from two decisions
+## The 34 scenarios
 
-**Does asset selection matter more than position sizing?** Each month we select five assets from a universe of 18. Momentum picks the five highest 30-day returns. Low volatility picks the five smallest standard deviations of daily returns over the same window. We give each holding 20% or size it in inverse proportion to its volatility.
+A scenario specifies the assets, investment rules, dates and trading assumptions. The [catalogue](crypto_backtest/sample.py) includes benchmarks, variations on the same strategy and a calendar control. This lets us isolate the effect of changing one decision.
 
-For each asset $i$ in the selected basket $S$, let $\sigma_i$ denote its daily volatility. The two sizing rules are
+| Family | Count | What we test |
+| --- | ---: | --- |
+| Indices and portfolio construction | 8 | Market and Layer 1 indices with different caps and weights, 30-day momentum, low volatility and DeFi momentum. |
+| Long-term comparisons | 8 | Bitcoin, an equal-weight basket, momentum and low volatility, each with and without a 200-day Bitcoin trend filter. |
+| Alternative weights | 2 | Inverse-volatility weights for momentum and equal weights for low volatility. |
+| Dynamic exposure | 4 | Keep the low-volatility basket and vary exposure using Bitcoin valuation, month of the year, turn of the month or day of the week. |
+| Trading experiments | 11 | Weekday and weekend rules, Bitcoin/altcoin rotation, seasonal patterns, the fourth Friday, Fed meetings, a blend of seven calendar rules and two Bitcoin valuation signals. |
+| Calendar control | 1 | Replace the fourth Friday with the last Friday to see whether months with five Fridays change the result. |
 
-```math
-w_i^{\mathrm{equal}} = \frac{1}{5}
-\qquad\qquad
-w_i^{\mathrm{inv}} = \frac{1/\sigma_i}{\sum_{j\in S}1/\sigma_j}
-```
+<details>
+<summary>All 34 scenario names for the Python API and command line</summary>
 
-On **1 July 2026**, TRX was the only asset both signals selected. Its own volatility was identical in the two calculations. Its inverse-volatility weight was **45.11%** alongside the momentum picks and **32.43%** in the low-volatility basket. The other four holdings changed the denominator.
+Use a name with `scenario("defi")` in Python or `python -m crypto_backtest --scenario defi` in a terminal.
 
-![The July rebalance. TRX, SOL, PENDLE, UNI and AAVE for momentum. TRX, BTC, BNB, LTC and ETC for low volatility. The dashed line marks a 20% equal weight.](figures/target-weights.png)
+| Group in `sample.py` | Scenario names |
+| --- | --- |
+| `CLASSIC` | `marche`, `marche_libre`, `marche_egal`, `layer1`, `egal`, `momentum`, `faible_vol`, `defi` |
+| `LONG` | `btc`, `btc_filtre`, `panier`, `panier_filtre`, `mom_long`, `mom_filtre`, `vol_long`, `vol_filtre` |
+| `CROSSED` | `mom_inverse`, `vol_egal` |
+| `EXPOSED` | `vol_mvrv`, `vol_saison`, `vol_fin_mois`, `vol_semaine` |
+| `TRIALS` | `cal_semaine`, `cal_semaine_mom`, `cal_weekend`, `cal_rotation`, `cal_fin_mois`, `cal_saison`, `cal_expiration`, `cal_fomc`, `cal_mix`, `mvrv_ema`, `mvrv_zscore` |
+| `CONTROL` | `cal_dernier` |
 
-All four portfolios start with 100 USDT on 1 January 2020, rebalance monthly and end on 20 December 2026. Each trade costs 10 basis points per side.
+The eight `CLASSIC` scenarios start in January 2026 with zero fees. The other 26 start in January 2020 with 10 basis points per purchase or sale. All end on 20 December 2026. Match periods and costs before comparing performance across groups.
+
+</details>
+
+### How much capital stays invested?
+
+Two strategies can both trade only Bitcoin and still take very different risks. In 2022 the monthly trend filter kept the portfolio **entirely in USDT**. The MVRV strategy invested **27.7%** on average. In 2023 that share rose to **97.7%**. The rule uses a rolling z-score of Bitcoin’s market value relative to its realised value (MVRV).
+
+![Average share invested in crypto for nine scenarios from 2020 to 2026. The Bitcoin trend filter and MVRV z-score behave differently, while weekly rotation stays close to 62%.](figures/strategy-exposure.png)
+
+<details>
+<summary>Reproduce the nine rows from daily holdings</summary>
 
 ```python
+import pandas as pd
 from crypto_backtest import run_backtest
 from crypto_backtest.sample import scenario
 
-base = scenario("mom_long")
-for signal in ("momentum", "low_vol"):
-    for weighting in ("equal", "inverse_vol"):
-        result = run_backtest(base | {"signal": signal, "weighting": weighting})
-        print(signal, weighting, round(result.metrics["sharpe"], 3))
+names = ["btc", "btc_filtre", "mvrv_zscore", "vol_mvrv", "vol_semaine",
+         "vol_fin_mois", "cal_rotation", "cal_mix", "cal_fomc"]
+rows = {}
+for name in names:
+    weights = run_backtest(scenario(name)).weights.iloc[:-1]
+    invested = weights.drop(columns="USDT", errors="ignore").sum(axis=1)
+    rows[name] = invested.groupby(invested.index.year).mean()
+
+print((100 * pd.DataFrame(rows).T).round(1))
 ```
 
-| Selection | Weights | Annualised return | Annualised volatility | Sharpe | Max drawdown |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Momentum | Equal | 33.89% | 82.37% | 0.773 | −84.14% |
-| Momentum | Inverse volatility | 41.72% | 79.44% | 0.843 | −81.29% |
-| Low volatility | Equal | 55.37% | 69.42% | 0.987 | −78.24% |
-| Low volatility | Inverse volatility | 63.38% | 68.42% | 1.064 | −76.91% |
+We use the weights held after each close. The final close has no subsequent return in the sample, so we exclude it. Each cell gives the average percentage of capital held in crypto for that year.
 
-![Daily portfolio values on the same log scale, with one panel per selection signal and one line per weighting rule](figures/strategy-comparison.png)
+</details>
 
-In this sample, **selection made the larger difference**. Switching from momentum to low volatility raised the Sharpe ratio by about 0.21 with equal weights and 0.22 with inverse-volatility weights. Changing the weighting rule moved it by 0.07 to 0.08.
-
-The ranking depends on the dates. Restarting on **1 January 2026** and keeping equal weights puts momentum ahead at **−0.767** versus **−1.206** for low volatility. Both portfolios lost money. The universe also excludes delisted assets, which introduces survivorship bias.
-
-[All four strategies over five periods](resultats/croisement.csv) · [Leave one asset out](resultats/exclusions.csv) · [Sensitivity checks](resultats/robustesse.csv)
+[Long-term results](resultats/long_terme.csv) · [Exposure rules](resultats/exposition.csv) · [Calendar and MVRV experiments](resultats/essai_regles.csv)
 
 ## Object-oriented design
 
-We use **composition** to assemble the four portfolios above from two signal classes and two weighting classes. Both signals implement the same `scores()` method, so [`Strategy.target()`](crypto_backtest/strategies.py) can use either one. It ranks the assets, passes the selected names to the weighting rule and applies any constraints. The [engine](crypto_backtest/engine.py) then applies the exposure decision and simulates the trades.
+We use **composition** to build portfolios from interchangeable rules. For example, the market index combines `SizeSignal`, `CapWeight` and a 30% cap on each of eight assets. The DeFi portfolio uses `MomentumSignal`, `InverseVolWeight` and a 45% cap on each of three tokens.
+
+Both signals implement `scores()`. [`Strategy.target()`](crypto_backtest/strategies.py) can therefore rank the eligible assets, size the selected positions and apply the constraints in exactly the same way for either portfolio. The [engine](crypto_backtest/engine.py) then applies the exposure rule and executes the orders.
 
 | Object | Question it answers | Implementations |
 | --- | --- | --- |
@@ -63,9 +83,9 @@ We use **composition** to assemble the four portfolios above from two signal cla
 
 The [data source](crypto_backtest/data.py) supplies prices and fundamentals. The engine tracks quantities between rebalances, so weights drift as prices move. Its `BacktestResult` exposes the rankings, target weights, actual weights, signed orders, contributions, daily values and performance metrics.
 
-### Adding a reversal strategy
+### Extending the engine
 
-Momentum buys the five strongest performers. To buy the five weakest instead, we use **inheritance**. The new class keeps the lookback from `MomentumSignal` and overrides only `scores()`. The decorator makes this class available to `Strategy` in the current Python process.
+The standard momentum scenario buys the five strongest performers. To buy the five weakest instead, we use **inheritance**. The new class keeps the lookback from `MomentumSignal` and overrides only `scores()`. The decorator makes this class available to `Strategy` in the current Python process.
 
 ```python
 from crypto_backtest import run_backtest
@@ -82,7 +102,62 @@ weights = result.targets.loc["2026-07-01"]
 print(weights[weights > 0])
 ```
 
-On 1 July this selects **ADA, AVAX, BCH, LDO and XLM**, each at 20%. Negating a score reverses the order while all positions stay long. The [extension tests](tests/test_engine.py) exercise custom signals, weights and constraints.
+On 1 July 2026 this selects **ADA, AVAX, BCH, LDO and XLM**, each at 20%. Negating a score reverses the order while all positions stay long. The [extension tests](tests/test_engine.py) exercise custom signals, weights and constraints.
+
+## Inside the dashboard
+
+The Flask app is in French. **Backtest** starts from nine portfolio presets and lets you change the signal, weighting, exposure and benchmark. **Essais** opens the eleven experimental rules alongside Bitcoin and the last-Friday control. Click a screenshot to enlarge it.
+
+| Backtest · Bitcoin trend filter | Essais · Calendar and valuation rules |
+| --- | --- |
+| [![Dashboard comparing a filtered low-volatility portfolio with Bitcoin, including the value chart, holdings and monthly returns.](figures/dashboard.jpg)](figures/dashboard.jpg) | [![Eleven experimental strategies, the Bitcoin benchmark and the last-Friday calendar control.](figures/trials.jpg)](figures/trials.jpg) |
+
+Open **Étude** to trace the trades behind a rebalance. In **Comparaison**, each cell opens the simulation behind the reported Sharpe ratio.
+
+## Worked example with four portfolios
+
+**Does asset selection matter more than position sizing?** This example uses four of the 34 scenarios. We combine two 30-day signals with two weighting rules. Momentum picks the five highest returns and low volatility picks the five smallest standard deviations of daily returns.
+
+For each asset $i$ in the selected basket $S$, let $\sigma_i$ denote its daily volatility. We can split the capital equally or give more weight to assets with lower volatility.
+
+```math
+w_i^{\mathrm{equal}} = \frac{1}{5}
+\qquad\qquad
+w_i^{\mathrm{inv}} = \frac{1/\sigma_i}{\sum_{j\in S}1/\sigma_j}
+```
+
+On **1 July 2026**, TRX was the only asset both signals selected. Its own volatility was identical in the two calculations. Its inverse-volatility weight was **45.11%** alongside the momentum picks and **32.43%** in the low-volatility basket. The other four holdings changed the denominator.
+
+![The July rebalance. TRX, SOL, PENDLE, UNI and AAVE for momentum. TRX, BTC, BNB, LTC and ETC for low volatility. The dashed line marks a 20% equal weight.](figures/target-weights.png)
+
+The [Python example](example.py) starts each portfolio with 100 USDT on 1 January 2020 and rebalances monthly through 20 December 2026. Each trade costs 10 basis points per side.
+
+| Selection | Weights | Annualised return | Annualised volatility | Sharpe | Max drawdown |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Momentum | Equal | 33.89% | 82.37% | 0.773 | −84.14% |
+| Momentum | Inverse volatility | 41.72% | 79.44% | 0.843 | −81.29% |
+| Low volatility | Equal | 55.37% | 69.42% | 0.987 | −78.24% |
+| Low volatility | Inverse volatility | 63.38% | 68.42% | 1.064 | −76.91% |
+
+Switching the selection signal raised the Sharpe ratio by about 0.21 to 0.22 in this sample. Changing the weighting rule moved it by 0.07 to 0.08. The ranking depends on the dates. When we restart on 1 January 2026, equal-weight momentum leads at **−0.767** versus **−1.206** for equal-weight low volatility. Both lost money.
+
+<details>
+<summary>Run these four scenarios and inspect the portfolio values</summary>
+
+```python
+from crypto_backtest import run_backtest
+from crypto_backtest.sample import scenario
+
+for name in ("mom_long", "mom_inverse", "vol_egal", "vol_long"):
+    result = run_backtest(scenario(name))
+    print(name, round(result.metrics["sharpe"], 3))
+```
+
+![Daily portfolio values on the same log scale, with one panel per selection signal and one line per weighting rule](figures/strategy-comparison.png)
+
+[Five sample periods](resultats/croisement.csv) · [Leave one asset out](resultats/exclusions.csv) · [Sensitivity checks](resultats/robustesse.csv)
+
+</details>
 
 ## From prices to weights
 
@@ -156,15 +231,14 @@ The console prints the local address. Press Ctrl+C to stop the server. After ins
 
 | Command | Output |
 | --- | --- |
-| `python example.py` | Run the four strategies, show the July allocations and compare drawdowns with and without the BTC filter. |
+| `python -m crypto_backtest` | Run all 34 scenarios and write the results to `exports/`, with one row per scenario in `exports/comparaison.csv`. |
 | `python -m crypto_backtest --scenario marche` | Reproduce the capped market index under `exports/marche/`. |
-| `python -m crypto_backtest` | Run all 34 [scenarios](crypto_backtest/sample.py) and write their CSV files. |
+| `python -m crypto_backtest --scenario cal_rotation` | Run the Bitcoin/altcoin rotation and inspect its daily weights and trades. |
+| `python example.py` | Reproduce the four-portfolio example and compare drawdowns with and without the Bitcoin filter. |
 | `python -m crypto_backtest --study` | Rebuild 11 study tables in `exports/etude/`. |
 | `python -m pytest -q` | Run the offline tests for data access, accounting, strategies and the web application. |
 
-Open **Comparaison** in the dashboard. Read across a row to change the weighting rule or down a column to change the signal. Click any cell to open its backtest and inspect individual rebalances. Select **2026 seule** to see how the ranking changes.
-
-To rebuild the figures, install Matplotlib with `python -m pip install matplotlib` and run `python example.py --figures`. The optional `--fees` flag adds a [cost sensitivity check](figures/trading-costs.png) for two exposure rules.
+To rebuild the four-portfolio and drawdown figures, install Matplotlib with `python -m pip install matplotlib` and run `python example.py --figures`. The optional `--fees` flag adds a [cost sensitivity check](figures/trading-costs.png) for two exposure rules.
 
 The original dashboard, [technical report](Documentation.pdf), [two-page summary](resultats/Bilan.pdf) and [full guide](GUIDE.fr.md) are in French.
 
