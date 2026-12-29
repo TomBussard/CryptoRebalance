@@ -1,0 +1,9 @@
+{% extends "layout.html" %}
+{% block content %}
+<main class="sheet">
+  <h1>Simulation impossible</h1>
+  <p role="alert">{{ error }}</p>
+  <button class="button" onclick="history.back()">Revenir aux paramètres</button>
+  <a href="/">Réinitialiser</a>
+</main>
+{% endblock %}

@@ -1,0 +1,241 @@
+{% extends "layout.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% macro select(label, field, choices, current) %}
+<label>{{ label }}
+  <select name="{{ field }}">{% for key, text in choices.items() %}
+    <option value="{{ key }}" {% if key==current %}selected{% endif %}>{{ text }}</option>
+  {% endfor %}</select>
+</label>
+{% endmacro %}
+{% block content %}
+<div class="desk">
+  <aside>
+    <button class="toggle" type="button" aria-controls="controls" aria-expanded="false">Paramètres du backtest</button>
+    <form method="get" action="/" id="controls" data-caps="{{ cap_start }}" data-counts='{{ counts|tojson }}'>
+      <div class="row"><h2>Paramètres</h2><a href="/" class="reset">Réinitialiser</a></div>
+      <label>Stratégie de départ
+        <select name="preset">
+          {% if preset not in menu %}<option value="{{ preset }}" selected>{{ labels[preset] }}</option>{% endif %}
+          {% for group, items in presets.items() %}
+          <optgroup label="{{ group }}">{% for key in items %}
+            <option value="{{ key }}" {% if key==preset %}selected{% endif %}>{{ menu[key] }}</option>
+          {% endfor %}</optgroup>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="pair">
+        <label>Début<input type="date" name="start" min="{{ start }}" max="{{ end }}" value="{{ config.start }}" required></label>
+        <label>Fin<input type="date" name="end" min="{{ start }}" max="{{ end }}" value="{{ config.end }}" required></label>
+      </div>
+      <div id="cap-hint" hidden>Les capitalisations sont disponibles pour les simulations à partir du {{ cap_start|jour }}.
+        <button type="button" class="link-button" id="short-dates">Appliquer les dates 2026</button>
+      </div>
+      {{ select('Univers', 'space', themes, space) }}
+      <div id="coins" {% if space!='custom' %}hidden{% endif %}>
+        {% for coin in assets.itertuples() %}
+          <label><input type="checkbox" name="asset" value="{{ coin.coin_id }}" {% if space=='custom' and coin.coin_id in config.universe %}checked{% endif %}>{{ coin.symbol }}</label>
+        {% endfor %}
+      </div>
+      {{ select('Signal de sélection', 'signal', signals, config.signal) }}
+      <div class="pair">
+        <label>Nb d’actifs<select name="n">
+          <option value="all" {% if config.n=='all' %}selected{% endif %}>Tous</option>
+          {% for i in range(1,assets|length + 1) %}<option {% if config.n==i %}selected{% endif %}>{{ i }}</option>{% endfor %}
+        </select></label>
+        <label>Fenêtre (jours)<input type="number" name="window" min="1" max="365" value="{{ config.window }}" required></label>
+      </div>
+      {{ select('Pondération', 'weighting', weights, config.weighting) }}
+      <div class="pair">
+        <label>Plafond (%)<input type="number" name="limit" min="0.1" max="100" step="any" value="{{ '%g' % (100 * config.constraints.get('max_weight',1)) }}" required></label>
+        {{ select('Rééquilibrage', 'frequency', periods, config.frequency) }}
+      </div>
+      <div class="rule-line">
+        {{ select('Exposition', 'exposure', rules, config.exposure) }}
+        <div {% if config.exposure!='btc_trend' %}hidden{% endif %}>
+          {{ select('Moyenne BTC', 'trend_days', {100:'100 jours',200:'200 jours',300:'300 jours'}, config.trend_days) }}
+        </div>
+        <div {% if config.exposure not in ('mvrv_trend','mvrv_zscore') %}hidden{% endif %}>
+          {{ select('Délai MVRV', 'mvrv_lag', {1:'1 jour',2:'2 jours'}, config.mvrv_lag) }}
+        </div>
+      </div>
+      <p class="rule-hint" hidden></p>
+      <div class="fee-row">
+        <label class="fee-check"><input type="checkbox" name="fees" aria-controls="fee-pct" {% if config.fee_bps %}checked{% endif %}> Frais par ordre</label>
+        <label class="fee-rate">
+          <input type="number" id="fee-pct" name="fee_pct" aria-label="Frais par achat ou vente en pourcentage"
+                 inputmode="decimal" min="0.0001" max="1" step="any" required
+                 value="{{ fee_pct }}" {% if not config.fee_bps %}readonly{% endif %}>
+          <span>%</span>
+        </label>
+      </div>
+      <details {% if config.initial != 100 or config.risk_free %}open{% endif %}>
+        <summary>Options avancées</summary>
+        <div class="pair">
+          <label>Valeur initiale<input type="number" name="initial" min="0.01" max="1000000000000" step="any" value="{{ config.initial }}" required></label>
+          <label>Taux sans risque (%)<input type="number" name="rate" min="-99" max="100" step="any" value="{{ '%g' % (100 * config.risk_free) }}" required></label>
+        </div>
+      </details>
+      <p class="alert" role="alert" hidden></p>
+      <button class="run" type="submit"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2 14 8 3 14Z"/></svg>Lancer le backtest</button>
+    </form>
+  </aside>
+
+  <main>
+    <div class="row heading">
+      <div>
+        <h1>{{ title }}</h1>
+        <p>{{ config.start|jour }} – {{ config.end|jour }} <span class="sep">/</span>
+          {{ "1 actif" if result.scores.shape[1]==1 else (result.scores.shape[1]|string + ' actifs possibles') }}
+          <span class="sep">/</span> Sélection {{ {"monthly":"mensuelle", "weekly":"hebdomadaire", "daily":"quotidienne"}[config.frequency] }} <span class="sep">/</span>
+          {{ fee_pct|replace('.', ',') + ' % par ordre' if config.fee_bps else 'Sans frais' }}
+          {% if config.exposure %}<span class="sep">/</span> {{ rules[config.exposure] }}{% if config.exposure in ("mvrv_trend", "mvrv_zscore") %} (J−{{ config.mvrv_lag }}){% endif %}{% endif %}
+        </p>
+      </div>
+      <a class="button" href="/export?{{ request.query_string.decode() }}">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5"/></svg>Exporter les CSV
+      </a>
+    </div>
+
+    <section class="primary">
+      <div class="metrics">
+        {% for key, name in metrics.items() %}
+        <div><div class="caption">{{ name }}</div>
+          <b class="{{ 'negative' if key=='total_return' and result.metrics[key] < 0 else 'positive' if key=='total_return' }}">{{ result.metrics[key]|num(key!='sharpe') }}</b>
+          {% if other %}<small title="{{ refs[ref] }}"><i class="swatch secondary"></i>{{ other.metrics[key]|num(key!='sharpe') }}</small>{% endif %}
+        </div>
+        {% endfor %}
+        <div class="mobile-end"><div class="caption">Valeur finale</div>
+          <b>{{ result.track.value.iloc[-1]|num }}</b><small>USDT</small>
+        </div>
+      </div>
+      <div class="chart-body">
+        <div class="row chart-tools">
+          <div class="tabs">
+            <button type="button" data-view="base" aria-pressed="true">Base 100</button>
+            <button type="button" data-view="dd" aria-pressed="false">Drawdown</button>
+            <label class="logscale" title="Sur une échelle logarithmique, une même hausse en pourcentage occupe la même hauteur.">
+              <input type="checkbox" id="logscale" {% if chart.dates|length > 500 %}checked{% endif %}> Échelle log.
+            </label>
+          </div>
+          <label class="compare">Comparer à
+            <select name="ref" form="controls">
+              {% for k, v in refs.items() %}<option value="{{ k }}" {% if ref==k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+          </label>
+        </div>
+        <div class="legend">
+          <span><i class="swatch"></i>{{ title }}</span>
+          {% if other %}<span><i class="swatch secondary"></i>{{ refs[ref] }}</span>{% endif %}
+          {% if config.exposure and invested < 1 %}<span><i class="reserve-key"></i>Réserve en USDT</span>{% endif %}
+          <span class="ending">Valeur finale <strong>{{ result.track.value.iloc[-1]|num }} USDT</strong></span>
+        </div>
+        <div id="plot" tabindex="0" role="img" aria-label="Graphique interactif. Utiliser les flèches gauche et droite pour lire les valeurs et Entrée pour sélectionner la date.">
+          <svg aria-hidden="true"></svg><div id="tip" hidden></div>
+        </div>
+      </div>
+      <div class="chart-foot">
+        <span>{{ result.track|length|num(false,0) }} clôtures</span>
+        <span>{{ result.track.selection_date.nunique() }} sélection{{ "s" if result.track.selection_date.nunique() > 1 }}</span>
+        {% if result.targets|length > result.track.selection_date.nunique() %}
+        <span>{{ result.targets|length }} décisions au total</span>{% endif %}
+        {% if ref == 'fees' %}
+          {% set paid, free = (result, other) if config.fee_bps else (other, result) %}
+          <span>{{ 'Frais cumulés' if config.fee_bps else 'Frais de la référence' }} ({{ fee_pct|replace('.', ',') }} %) <b>{{ paid.track.fees.sum()|num }} USDT</b></span>
+          <span title="Valeur finale sans frais moins valeur finale avec frais. Les commissions réduisent aussi le capital réinvesti.">Écart final <b>{{ (free.track.value.iloc[-1] - paid.track.value.iloc[-1])|num }} USDT</b></span>
+        {% else %}
+          <span>Frais cumulés <b>{{ result.track.fees.sum()|num }} USDT</b></span>
+        {% endif %}
+        <span>Exposition moyenne <b>{{ invested|num(true,1) }}</b></span>
+        <a href="/etude{{ '?period=2026' if config.start >= '2026-01-01' }}">Voir l’étude ↗</a>
+      </div>
+    </section>
+
+    <div class="lower">
+      <section>
+        <div class="row">
+          <h2>Composition</h2>
+          <input type="date" aria-label="Date de composition" id="weight-date" min="{{ config.start }}" max="{{ config.end }}" value="{{ when }}">
+        </div>
+        <p id="asof"></p>
+        <table>
+          <thead><tr><th>Actif</th>
+            <th>Cible</th><th>Effectif</th><th>Écart (pts)</th>
+          </tr></thead>
+          <tbody id="positions"></tbody>
+        </table>
+        <a id="open-decision" href="#decision">Expliquer la dernière décision ↓</a>
+      </section>
+      <section>
+        <div class="row"><h2>Rendements mensuels</h2>
+          <select aria-label="Année des rendements" id="year">
+          {% for year in months|reverse %}<option>{{ year }}</option>{% endfor %}
+          </select>
+        </div>
+        {% for year, (total, entries) in months.items() %}
+        <div data-year="{{ year }}" {% if not loop.last %}hidden{% endif %}>
+        <p>Sur les dates couvertes en {{ year }} <b class="{{ 'positive' if total>=0 else 'negative' }}">{{ total|num(true) }}</b></p>
+        <div class="calendar">
+          {% for m, r in entries %}
+          <div class="{{ 'gain' if r and r>0 else 'loss' if r and r<0 }}" {% if r %}style="--intensity:{{ [0.24, 0.035 + r|abs * 0.7]|min }}"{% endif %}>
+            {{ m }}<strong>{{ r|num(true) }}</strong>
+          </div>
+          {% endfor %}
+        </div></div>
+        {% endfor %}
+      </section>
+    </div>
+    <details class="attribution journal" id="decision" {% if 'date' in request.args %}open{% endif %}>
+      <summary>Décision du <span id="asof-day"></span></summary>
+      <label class="period">Rééquilibrage
+        <select id="decision-date">
+          {% for day in rebals %}<option value="{{ day }}">{{ day|jour }}</option>{% endfor %}
+        </select>
+      </label>
+      <p id="chronology"></p>
+      <p id="signal-detail" hidden></p>
+      <p id="turnover"></p>
+      <div class="scroll-table">
+        <table>
+          <thead><tr><th>Actif</th><th>Rang</th>
+            <th>{{ {'market_cap':'Taille', 'momentum':'Rendement', 'low_vol':'Volatilité'}[config.signal] }}
+              <span>{{ {'market_cap':'(Md USD)', 'momentum':'', 'low_vol':'/ jour'}[config.signal] }}</span></th>
+            <th>Cible</th><th>Ordre <span>(USDT)</span></th><th>Décision</th></tr></thead>
+          <tbody id="ranking"></tbody>
+        </table>
+      </div>
+      <p>Un ordre positif correspond à un achat. La réserve en USDT ne supporte pas de frais.
+         Un actif sans historique suffisant reste hors classement.{% if config.exposure %}
+         {% if config.exposure in ("fomc", "calendar_mix", "rotation") %}La règle sépare le BTC et le panier équipondéré des autres actifs.
+         {% else %}La règle d’exposition multiplie les derniers poids cibles du panier par la part investie.{% endif %}{% endif %}</p>
+    </details>
+    <details class="attribution">
+      <summary>Décomposer le rendement par actif et isoler les frais</summary>
+      {% if breakdown|length > 1 %}
+      <label class="period">Contributions sur
+        <select id="contribution-year">{% for period in breakdown %}<option>{{ period }}</option>{% endfor %}</select>
+      </label>
+      {% endif %}
+      {% for period, (initial, gains) in breakdown.items() %}
+      <div data-period="{{ period }}" {% if not loop.first %}hidden{% endif %}>
+      <p>Les contributions rapportent les gains et pertes des positions au capital de début de période de {{ initial|num }} USDT.</p>
+      <table><thead><tr><th>Poste</th><th>Variation en USDT</th><th>Contribution en points</th></tr></thead>
+      <tbody>{% for key, value in gains.sort_values().items() if value or key=='fees' %}
+      <tr><td>{{ 'Frais' if key=='fees' else key }}</td><td>{{ (value*initial)|num }}</td>
+          <td class="{{ 'positive' if value>0 else 'negative' if value<0 }}">{{ (100*value)|num }}</td></tr>
+      {% endfor %}</tbody>
+      <tfoot><tr><td>Total</td><td>{{ (gains.sum()*initial)|num }}</td>
+        <td>{{ (gains.sum()*100)|num }}</td></tr></tfoot></table>
+      </div>
+      {% endfor %}
+    </details>
+    <footer>Simulation historique en USDT sur des actifs encore cotés. Frais sur les rééquilibrages, hors glissement de prix.
+      <a href="/donnees">Sources et limites</a><a href="/rapport" target="_blank" rel="noopener">Documentation (PDF)</a>
+      <div>Daphné Lotterie, Tom Bussard et Clement Calviac · Université Paris Dauphine – PSL</div></footer>
+  </main>
+</div>
+<script id="data" type="application/json">
+{{ dict(chart=chart, rebals=rebals, journal=decisions, assets=result.weights.columns.tolist(), filterInfo=filter_info,
+        weights=result.weights.round(10).values.tolist())|tojson }}
+</script>
+<script src="/interface/dashboard.js"></script>
+{% endblock %}

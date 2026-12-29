@@ -1,0 +1,112 @@
+{% extends "layout.html" %}
+{% block title %}Signal, pondération et exposition{% endblock %}
+{% macro difference(value, scale, decimals) %}
+<div class="delta">
+  <span class="axis"><i style="width:{{ (49 * value|abs / scale)|round(3) }}%;{{ 'left:50%' if value>=0 else 'right:50%' }};background:{{ 'var(--accent)' if value>=0 else 'var(--red)' }}"></i></span>
+  <b>{{ '+' if value>0.00001 }}{{ value|num(false,decimals) }}</b>
+</div>
+{% endmacro %}
+{% block content %}
+<main class="sheet comparison">
+  <div class="row heading">
+    <div><h1>Signal, pondération et exposition</h1>
+      <p>{{ dates[0]|jour }} – {{ dates[1]|jour }} · 5 actifs · Fenêtre de 30 jours · Mensuel · 10 pb par ordre</p>
+    </div>
+    <a class="button" href="/export?study=1">Exporter l’étude ↓</a>
+  </div>
+  <div class="period-links">
+    {% for k, label in [('total','2020 à 2026'), ('debut','2020 à 2022'), ('fin','2023 à 2026'), ('depuis_2022','Depuis 2022'), ('2026','2026 seule')] %}
+    <a href="/comparaison?period={{ k }}&amp;horizon={{ horizon }}" {% if k==period %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div>
+  <div class="data-grid factors">
+    <section>
+      <h2>Quoi acheter et avec quels poids ?</h2>
+      <p>Ratio de Sharpe annualisé, sans règle d’exposition. Chaque case ouvre le backtest correspondant. La deuxième ligne de chaque case indique le rendement annualisé.</p>
+      <div class="scroll-table">
+        <table class="matrix">
+          <thead><tr><th>Classement</th><th>Poids égaux</th><th>Poids inverses</th></tr></thead>
+          {% for label, keys in [('Momentum', ['mom_long','mom_inverse']), ('Faible volatilité',['vol_egal','vol_long'])] %}
+          <tr><th scope="row">{{ label }}</th>
+            {% for key in keys %}{% set r=matrix.loc[key] %}
+            {% set ref = 'vol_egal' if key in ['mom_long','vol_long'] else 'mom_long' %}
+            <td><a href="/?preset={{ key }}&amp;start={{ dates[0] }}&amp;end={{ dates[1] }}&amp;ref={{ ref }}">
+              {{ r.sharpe|num(false,3) }} <span>↗</span><small>{{ r.annual_return|num(true) }} / an</small>
+            </a></td>{% endfor %}
+          </tr>{% endfor %}
+        </table>
+      </div>
+      <p>Les poids inverses favorisent les actifs dont la volatilité passée est la plus faible. Le taux sans risque est nul.</p>
+    </section>
+    <section>
+      <h2>Écart de Sharpe à règle constante</h2>
+      <p>À droite de zéro, le changement améliore le Sharpe. Les écarts sont calculés avant arrondi.</p>
+      {% for label, value in changes %}
+        {% if loop.index0==0 %}<h3>Faible volatilité moins momentum</h3>{% endif %}
+        {% if loop.index0==2 %}<h3>Poids inverses moins poids égaux</h3>{% endif %}
+        <div class="factor-row"><span>{{ label }}</span>{{ difference(value, scale, 3) }}</div>
+      {% endfor %}
+      <p>Les deux périodes 2020 à 2022 et 2023 à 2026 sont disjointes. Chaque simulation repart de 100 sans réutiliser les positions du test précédent.</p>
+    </section>
+  </div>
+  {% set low = exposure[(horizon,'vol_long')] %}
+  {% set m = low.loc['mvrv_trend'] %}
+  {% set dates_arg = '&start=' ~ interval[0] ~ '&end=' ~ interval[1] if horizon!='total' else '' %}
+  <section id="exposition">
+    <h2>Quand rester investi ?</h2>
+    <div class="period-links">
+      {% for key, name in horizons.items() %}
+        <a href="/comparaison?period={{ period }}&amp;horizon={{ key }}#exposition" {% if key==horizon %}aria-current="page"{% endif %}>{{ name }}</a>
+      {% endfor %}
+    </div>
+    <p>Du {{ interval[0]|jour }} au {{ interval[1]|jour }}, frais inclus. Chaque case donne le Sharpe puis le rendement annualisé. On conserve le classement et la pondération de la colonne. La part non investie reste en USDT.</p>
+    <div class="scroll-table"><table>
+      <thead><tr><th>Règle d’exposition</th>{% for b in baskets %}<th>{{ labels[b] }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for key, name in rules.items() %}
+        <tr><td>{{ name }}</td>{% for b in baskets %}{% set r = exposure[(horizon,b)].loc[key] %}
+          <td><a href="/?preset={{ b }}&amp;exposure={{ key }}{% if key %}&amp;ref={{ b }}{% endif %}{{ dates_arg }}"><strong>{{ r.sharpe|num }}</strong><br><small>{{ r.annual_return|num(true,1) }} / an</small></a></td>{% endfor %}</tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <p class="reading">Sur le panier de faible volatilité, la tendance du MVRV donne un rendement cumulé de
+      <a href="/?preset=vol_mvrv{{ dates_arg }}">{{ m.total_return|num(true) }} à J−1</a>.
+      En attendant un jour de plus pour disposer de la donnée, on obtient
+      <a href="/?preset=vol_mvrv&amp;mvrv_lag=2&amp;ref=vol_mvrv{{ dates_arg }}">{{ m.lag2_total_return|num(true) }} à J−2</a>.
+      Le Sharpe passe de {{ m.sharpe|num }} à {{ m.lag2_sharpe|num }}.</p>
+    <h3>Quel rôle joue la réserve en USDT ?</h3>
+    <p>On garde le panier de faible volatilité. Aux mêmes dates que la règle, un témoin revient à une part cible fixe, égale à l’exposition moyenne observée de la règle. On ne connaît cette moyenne qu’à la fin du test.</p>
+    <div class="scroll-table"><table>
+      <thead><tr><th>Règle</th><th>Exposition moy.</th><th>Rotation par an</th><th>Rdt. annualisé</th><th>Drawdown max.</th><th>Écart net · t</th></tr></thead>
+      <tbody>{% for key, name in rules.items() %}{% set r=low.loc[key] %}
+        <tr><td>{{ name }}</td><td>{{ r.exposure|num(true,1) }}</td><td>{{ r.turnover|num(false,1) }} ×</td>
+          {% for c in ['annual_return','max_drawdown'] %}<td>{{ r[c]|num(true) }}{% if key %}<br><small>témoin {{ r['constant_'~c]|num(true) }}</small>{% endif %}</td>{% endfor %}
+          <td>{{ r.timing_t|num }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <p><a href="/?preset=vol_mvrv&amp;date=2026-05-22#decision">Retrouver les votes du MVRV le 22 mai 2026 ↗</a></p>
+    <p>La statistique t divise l’écart moyen de rendement quotidien net par son erreur type, corrigée sur sept jours. La rotation additionne les achats et les ventes rapportés au capital avant frais. Les périodes servent à comparer les résultats après coup. Les <a href="/essais?horizon={{ horizon }}">onze essais ↗</a> invitent à rester prudent devant le meilleur score.</p>
+  </section>
+  <section id="univers">
+    <h2>Que se passe-t-il si on retire un actif ?</h2>
+    <p>Ce test couvre toujours la période du 1er janvier 2020 au 20 décembre 2026. La <a href="/?preset=vol_filtre">faible volatilité avec filtre BTC ↗</a> rapporte {{ benchmark.annual_return|num(true) }} par an sur l’univers complet. On refait les 84 sélections en retirant successivement chaque candidat.</p>
+    <p class="reading">Sans {{ removed.iloc[0].excluded }}, le rendement annualisé passe à {{ removed.iloc[0].annual_return|num(true) }}. Ce retrait change les actifs retenus et leurs poids. La contribution comptable mesure, elle, le gain des positions réellement détenues. Même quand on exclut BTC, son cours reste utilisé pour le filtre.</p>
+    {% set removal_scale=removed.delta_annual.abs().max() or 1 %}
+    <div class="scroll-table">
+      <table class="exclusions">
+        <thead><tr><th>Actif retiré</th><th>Rdt. annualisé</th><th>Écart en points</th><th>Sharpe</th><th>Drawdown max.</th></tr></thead>
+        <tbody>
+        {% for r in removed.itertuples() %}
+          <tr><td><a href="{{ url_for('dashboard', preset='vol_filtre', ref='vol_filtre', space='custom', asset=coins|reject('equalto', r.coin_id)|list) }}">Sans {{ r.excluded }} ↗</a></td>
+            <td>{{ r.annual_return|num(true) }}</td><td>{{ difference(100*r.delta_annual, 100*removal_scale, 2) }}</td>
+            <td>{{ r.sharpe|num(false,3) }}</td><td>{{ r.max_drawdown|num(true) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p>Cette sensibilité mesure la dépendance au choix des candidats. L’échantillon ne contient pas les actifs disparus depuis 2020. Le biais de survivance reste présent.</p>
+  </section>
+  <footer>Comparaisons historiques sur les CSV fournis. Les deux sélecteurs de période sont indépendants.
+    <a href="/etude">Rendements annuels et frais</a><a href="/donnees">Données et méthode</a>
+  </footer>
+</main>
+{% endblock %}

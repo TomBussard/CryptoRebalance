@@ -1,0 +1,62 @@
+{% extends "layout.html" %}
+{% block title %}Données et méthode{% endblock %}
+{% block content %}
+<main class="sheet">
+  <div class="row heading">
+    <div>
+    <h1>Données et méthode</h1>
+    <p>Échantillon de {{ assets|length }} actifs · Collecte du {{ assets.collected_utc.iloc[0]|jour }} · Consultation hors ligne</p>
+    </div>
+    <a class="button" href="/rapport" target="_blank" rel="noopener">Documentation (PDF)</a>
+  </div>
+  <div class="data-grid">
+    <section>
+      <h2>Univers de l’étude</h2>
+      <p>{{ count|num(false,0) }} clôtures · Dernière valeur au {{ prices.index[-1]|jour }}, en USDT</p>
+      <table>
+        <thead><tr><th>Paire</th><th>Catégorie</th><th>Début</th><th>Clôture</th></tr></thead>
+        <tbody>
+        {% for coin in assets.itertuples() %}
+          <tr><td><strong>{{ coin.symbol }}</strong><span class="muted"> / USDT</span></td>
+          <td>{{ themes[coin.theme] }}</td>
+          <td>{{ first[coin.symbol]|jour }}</td>
+          {% set value=prices[coin.symbol].iloc[-1] %}
+          <td>{{ value|num(false, 9 if value<0.01 else 4 if value<10 else 2) }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p>La date de début correspond à la première bougie de la paire dans l’archive. Chaque actif entre après au moins 31 clôtures. Au 1er janvier 2020, {{ initial }} actifs sur {{ assets|length }} satisfont cette règle.</p>
+      <p>Les {{ controls.close_matches.sum() }} clôtures vérifiées sur {{ controls|length }} archives Binance correspondent aux cours téléchargés. Sur la période 2026, le BTC recule de 47,72 % en USDT sur Binance et de 47,71 % en USD chez CoinGecko. Les deux sources et les devises diffèrent légèrement.</p>
+      <p><a href="/export?study=1">Télécharger les contrôles et les résultats ↓</a></p>
+    </section>
+    <div class="notes">
+      <section>
+        <h2>Fichiers sources</h2>
+        {% for key, name, table in [('prices','Clôtures Binance',prices),('caps','Capitalisations CoinGecko',caps),('mvrv','MVRV du BTC, Coin Metrics',mvrv),('universe','Correspondances et thèmes',none)] %}
+        <a class="dataset" href="/donnees/{{ key }}">
+          <span><strong>{{ name }}</strong><small>{% if table is not none %}{{ table|length }} jours · {{ table.index[0]|jour }} – {{ table.index[-1]|jour }}{% else %}Paires USDT et identifiants CoinGecko{% endif %}</small></span><b>CSV ↓</b>
+        </a>
+        {% endfor %}
+      </section>
+      <section class="explain">
+        <h2>Conventions du moteur</h2>
+        <h3>Pourquoi des dates différentes ?</h3>
+        <p>Les prix remontent à 2017 pour BTC et ETH. Le plan gratuit de CoinGecko limite l’historique des capitalisations à 365 jours. On réserve les classements par taille aux dates réellement couvertes. Le MVRV fourni par Coin Metrics remonte à 2016. Il rapporte la valeur de marché du BTC à sa capitalisation réalisée.</p>
+        <h3>Quand décide-t-on ?</h3>
+        <p>Pour une exécution à la clôture du jour J, on utilise les prix jusqu’à J−1 et les capitalisations de J−2 à 0 h UTC. Le MVRV est décalé d’un jour, ou de deux pour le test de sensibilité. Un actif doit avoir au moins 31 clôtures et couvrir toute la fenêtre du signal.</p>
+        <h3>Comment les poids évoluent-ils ?</h3>
+        <p>La sélection est revue en début de test, puis chaque jour, tous les sept jours ou le premier du mois. Si l’exposition change entre deux sélections, on reprend les poids relatifs de la dernière sélection. Entre deux ordres, les quantités restent fixes et les poids peuvent dépasser le plafond cible.</p>
+        <h3>Comment fixe-t-on la part investie ?</h3>
+        <p>Si la clôture du BTC de la veille ne dépasse pas sa moyenne sur la fenêtre choisie, on conserve le portefeuille en USDT non rémunéré jusqu’à la prochaine sélection. La moyenne inclut la veille. Les autres règles lisent le calendrier ou le MVRV et peuvent changer la part investie chaque soir.</p>
+        <h3>Quels frais prend-on en compte ?</h3>
+        <p>Dans le backtest, on coche « Frais par ordre » pour appliquer 0,10 % (10 points de base) à chaque achat ou vente. On peut modifier ce taux ou décocher la case. La constitution initiale est gratuite et on ne liquide pas le portefeuille à la fin. Pour mesurer l’effet des frais, on choisit la même stratégie dans « Comparer à », avec l’option inverse.</p>
+        <h3>Comment lire les résultats ?</h3>
+        <p>On annualise sur 365 jours. Le drawdown mesure le recul depuis le plus haut du portefeuille. Le ratio de Sharpe rapporte l’excès de rendement moyen à sa volatilité. Un tiret indique une valeur indéfinie.</p>
+        <h3>Quelles sont les limites ?</h3>
+        <p>Les 12 actifs Layer 1 et les 6 actifs DeFi ont été choisis parmi ceux encore cotés. Les thèmes couvrent une sélection des membres vérifiés chez CoinGecko. Ce biais de survivance et les catégories actuelles limitent la portée des résultats. On ignore le glissement de prix, la liquidité et les variations de l’USDT face au dollar.</p>
+        <p><a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a> · <a href="https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints" target="_blank" rel="noopener">Binance Spot</a> · <a href="https://coverage.coinmetrics.io/asset-metrics/CapMVRVCur" target="_blank" rel="noopener">Coin Metrics</a></p>
+      </section>
+    </div>
+  </div>
+</main>
+{% endblock %}

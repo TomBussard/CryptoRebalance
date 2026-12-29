@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="author" content="Daphné Lotterie, Tom Bussard et Clement Calviac">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Projet Python POO · {% block title %}Backtest crypto{% endblock %}</title>
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="/interface/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/interface/style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="/" aria-label="Projet Python POO, accueil">
+    <img src="/logo" alt="Université Paris Dauphine – PSL"><span>Projet Python POO</span>
+  </a>
+  <nav aria-label="Navigation">
+    {% for key, path, text in [('backtest','/','Backtest'), ('study','/etude','Étude'), ('comparison','/comparaison','Comparaison'), ('trials','/essais','Essais'), ('data','/donnees','Données')] %}
+    <a href="{{ path }}" {% if page==key %}aria-current="page"{% endif %}>{{ text }}</a>
+    {% endfor %}
+  </nav>
+  <a class="source" href="/rapport" target="_blank" rel="noopener">Documentation <span aria-hidden="true">↗</span></a>
+</header>
+{% block content %}{% endblock %}
+</body>
+</html>

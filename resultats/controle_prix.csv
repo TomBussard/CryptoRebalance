@@ -1,0 +1,5 @@
+date_binance,symbol,close_usdt,coingecko_timestamp_utc,coingecko_usd,source
+2026-01-01,BTC,88839.04,2026-01-02 00:00:00,88764.12624075128,https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=365
+2026-12-20,BTC,46442.97,2026-12-21 00:00:00,46416.4399577675,https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=365
+2026-01-01,ETH,3004.19,2026-01-02 00:00:00,3003.8548082170178,https://api.coingecko.com/api/v3/coins/ethereum/market_chart?vs_currency=usd&days=365
+2026-12-20,ETH,1541.58,2026-12-21 00:00:00,1540.710534622579,https://api.coingecko.com/api/v3/coins/ethereum/market_chart?vs_currency=usd&days=365

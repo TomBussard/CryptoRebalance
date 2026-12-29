@@ -1,0 +1,19 @@
+coin_id,theme,category,current_cap_usd,symbol,pair,collected_utc,first_expected
+bitcoin,layer-1,Layer 1 (L1),916414650755,BTC,BTCUSDT,2026-12-22T11:20:46+00:00,2017-08-17
+ethereum,layer-1,Layer 1 (L1),180712292819,ETH,ETHUSDT,2026-12-22T11:20:46+00:00,2017-08-17
+binancecoin,layer-1,Layer 1 (L1),58480746962,BNB,BNBUSDT,2026-12-22T11:20:46+00:00,2017-11-06
+solana,layer-1,Layer 1 (L1),34448477523,SOL,SOLUSDT,2026-12-22T11:20:46+00:00,2020-08-11
+cardano,layer-1,Layer 1 (L1),4730044160,ADA,ADAUSDT,2026-12-22T11:20:46+00:00,2018-04-17
+avalanche-2,layer-1,Layer 1 (L1),2551757435,AVAX,AVAXUSDT,2026-12-22T11:20:46+00:00,2020-09-22
+ripple,layer-1,Layer 1 (L1),47218580181,XRP,XRPUSDT,2026-12-22T13:29:09+00:00,2018-05-04
+litecoin,layer-1,Layer 1 (L1),3267717505,LTC,LTCUSDT,2026-12-22T13:29:09+00:00,2017-12-13
+bitcoin-cash,layer-1,Layer 1 (L1),3563458684,BCH,BCHUSDT,2026-12-22T13:29:09+00:00,2019-11-28
+tron,layer-1,Layer 1 (L1),26460798997,TRX,TRXUSDT,2026-12-22T13:29:09+00:00,2018-06-11
+stellar,layer-1,Layer 1 (L1),3954848053,XLM,XLMUSDT,2026-12-22T13:29:09+00:00,2018-05-31
+ethereum-classic,layer-1,Layer 1 (L1),769817725,ETC,ETCUSDT,2026-12-22T13:29:09+00:00,2018-06-12
+chainlink,decentralized-finance-defi,Decentralized Finance (DeFi),5961093846,LINK,LINKUSDT,2026-12-22T11:20:46+00:00,2019-01-16
+uniswap,decentralized-finance-defi,Decentralized Finance (DeFi),2580502817,UNI,UNIUSDT,2026-12-22T11:20:46+00:00,2020-09-17
+aave,decentralized-finance-defi,Decentralized Finance (DeFi),1425272255,AAVE,AAVEUSDT,2026-12-22T11:20:46+00:00,2020-10-15
+curve-dao-token,decentralized-finance-defi,Decentralized Finance (DeFi),208620873,CRV,CRVUSDT,2026-12-22T11:20:46+00:00,2020-08-15
+lido-dao,decentralized-finance-defi,Decentralized Finance (DeFi),165316000,LDO,LDOUSDT,2026-12-22T11:20:46+00:00,2022-05-09
+pendle,decentralized-finance-defi,Decentralized Finance (DeFi),164973672,PENDLE,PENDLEUSDT,2026-12-22T11:20:46+00:00,2023-07-03

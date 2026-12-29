@@ -1,0 +1,148 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\DisableLigatures{encoding=T1,family=lmtt}
+\usepackage[a4paper,top=20mm,bottom=19mm,left=22mm,right=22mm,headheight=15pt,headsep=7mm]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx,array}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{tikz}
+
+\definecolor{navy}{HTML}{002D62}
+\definecolor{muted}{HTML}{525F70}
+\definecolor{rulegray}{HTML}{CCD3DC}
+\hypersetup{colorlinks=true,linkcolor=navy,urlcolor=navy,
+  pdftitle={Projet Python POO | Bilan des stratégies},
+  pdfauthor={Daphné Lotterie, Tom Bussard et Clement Calviac},
+  pdfsubject={Comparaison des stratégies et du risque}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{3em}
+\linespread{1.025}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\rubrique}[1]{\par\vspace{5pt}\textbf{#1}\par\nobreak}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\titleformat{\section}{\Large\bfseries\color{navy}}{\thesection}{.7em}{}
+\titlespacing*{\section}{0pt}{0pt}{10pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{muted}Projet Python POO}
+\fancyhead[R]{\small\color{muted}Daphné Lotterie, Tom Bussard et Clement Calviac}
+
+\fancyfoot[R]{\footnotesize\color{muted}\thepage\,/\,\pageref*{fin-doc}}
+\renewcommand{\headrulewidth}{.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+
+\titleformat{\subsection}{\large\bfseries\color{navy}}{\thesubsection}{.6em}{}
+\titlespacing*{\subsection}{0pt}{10pt}{6pt}
+\setcounter{tocdepth}{2}
+
+\begin{document}
+\section*{Quels choix ont changé la performance ?}
+Du 1\textsuperscript{er} janvier 2020 au 20 décembre 2026, on part de 100 USDT.
+On révise la sélection chaque mois parmi les 11 à 18 actifs admissibles.
+Chaque achat et chaque vente coûte 0,10\,\% après la constitution initiale.
+Le taux sans risque est nul.
+
+\begin{center}
+\includegraphics[page=5,width=\linewidth]{images/courbes.pdf}\par
+{\footnotesize\color{muted}Même sélection de cinq actifs de faible volatilité, mêmes poids relatifs à la sélection.
+Valeurs en base 100 sur une échelle logarithmique.}
+\end{center}
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\toprule
+\textbf{Portefeuille} & \textbf{Rdt. annuel} & \textbf{Vol. ann.} & \textbf{Sharpe} & \textbf{Recul max.}\\
+\midrule
+Bitcoin & \(30{,}65\,\%\) & \(60{,}23\,\%\) & \(0{,}75\) & \(-76{,}63\,\%\)\\
+Panier équipondéré & \(50{,}16\,\%\) & \(78{,}74\,\%\) & \(0{,}92\) & \(-77{,}39\,\%\)\\
+Momentum, poids égaux & \(33{,}89\,\%\) & \(82{,}37\,\%\) & \(0{,}77\) & \(-84{,}14\,\%\)\\
+Faible vol., poids inverses & \(63{,}38\,\%\) & \(68{,}42\,\%\) & \(1{,}06\) & \(-76{,}91\,\%\)\\
+\quad avec tendance du BTC & \(62{,}52\,\%\) & \(54{,}77\,\%\) & \(1{,}16\) & \(-60{,}35\,\%\)\\
+\quad avec tendance du MVRV & \(68{,}96\,\%\) & \(45{,}98\,\%\) & \(1{,}36\) & \(-43{,}25\,\%\)\\
+\bottomrule
+\end{tabularx}}
+
+\rubrique{Qu'achète-t-on et avec quels poids ?}
+À poids égaux, remplacer les cinq meilleurs rendements sur 30 jours par les
+cinq volatilités les plus faibles fait passer le Sharpe de 0,773 à 0,987.
+Donner plus de poids aux actifs les moins volatils le porte à 1,064.
+En 2026 seule, les quatre combinaisons ont un Sharpe négatif et le
+momentum passe devant pour les deux pondérations.
+
+\rubrique{Que change le passage en réserve ?}
+On investit si le BTC de la veille dépasse sa moyenne sur 200 jours à la
+sélection mensuelle. On reste alors investi sur 58,51\,\% des intervalles.
+Le recul maximal se réduit de 16,57 points. En 2023, la reprise rapporte
+32,34\,\% avec ce filtre contre 112,92\,\% sans lui.
+
+Le MVRV du BTC rapporte la capitalisation de marché à la capitalisation
+réalisée. Cinq croisements de moyennes déterminent la part à investir.
+Avec une cible fixe de 48,33\,\%, égale à l'exposition moyenne observée,
+le recul maximal atteint 47,43\,\%, contre 43,25\,\% avec la règle.
+Cette cible est connue seulement en fin de période.
+
+\newpage
+\section*{Que reste-t-il quand on change les hypothèses ?}
+\subsection*{Un indice de marché en baisse en 2026}
+Les capitalisations historiques gratuites couvrent une période plus courte
+que les prix. Du 1\textsuperscript{er} janvier au 20 décembre 2026, on retient
+chaque mois les huit plus grosses capitalisations de l'avant-veille.
+Les trois indices suivants sont calculés hors frais.
+
+\begin{center}
+\includegraphics[page=4,width=\linewidth]{images/courbes.pdf}\par
+{\footnotesize\color{muted}Poids cibles du 1\textsuperscript{er} janvier 2026.
+Les six autres lignes sont regroupées pour la lecture.}
+\end{center}
+{\small
+\begin{tabularx}{\linewidth}{@{}Yrrr@{}}
+\toprule
+\textbf{Pondération} & \textbf{Nombre effectif moyen} & \textbf{Vol. ann.} & \textbf{Rdt. total}\\
+\midrule
+Marché sans plafond & \(1{,}80\) & \(50{,}06\,\%\) & \(-48{,}14\,\%\)\\
+Marché plafonné & \(4{,}54\) & \(51{,}69\,\%\) & \(-48{,}26\,\%\)\\
+Marché équipondéré & \(8{,}00\) & \(49{,}36\,\%\) & \(-49{,}03\,\%\)\\
+\bottomrule
+\end{tabularx}}
+
+Le nombre effectif vaut \(1/\sum_i w_i^2\) à chaque rééquilibrage.
+La moyenne passe de 1,80 à 4,54 avec le plafond de \(30\,\%\). La volatilité
+de l'indice plafonné est pourtant plus élevée. Mieux répartir les poids
+ne suffit pas à réduire les fluctuations des prix.
+
+Les 18 actifs reculent entre les deux clôtures. Le BTC perd 47,72\,\%.
+BTC et ETH expliquent ensemble 28,33 points des 48,26\,\% de perte de
+l'indice plafonné. L'indice Layer~1 plafonné recule de 49,22\,\%.
+
+\subsection*{Trois vérifications sur l'historique long}
+\textbf{Retirer un candidat.} La faible volatilité avec filtre BTC
+rapporte 62,52\,\% par an. Refaire les 84 sélections sans BNB ramène
+ce taux à 49,41\,\%. En ne gardant que les onze actifs admissibles
+dès janvier 2020, on obtient 57,27\,\%.
+
+\textbf{Tenir compte des frais.} Parmi les onze essais, la rotation entre
+BTC et altcoins rapporte 88,02\,\% bruts par an et 47,40\,\% nets.
+Cette fréquence d'ordres la rend sensible au coût d'exécution.
+
+\textbf{Décaler le signal.} Du 1\textsuperscript{er} décembre 2025 au
+20 décembre 2026, la faible volatilité avec tendance du MVRV gagne
+4,55\,\% au total. Avec un délai de deux jours au lieu d'un, elle
+gagne 1,46\,\%. Sur toute la période, le décalage améliore le résultat.
+
+{\small\color{muted}Les essais sont rétrospectifs. On ignore le glissement de prix et on a
+choisi les candidats parmi les actifs encore cotés. L'univers comporte donc un
+biais de survivance. Les méthodes et les sources sont détaillées dans \code{Documentation.pdf}.\par}
+\label{fin-doc}
+\end{document}

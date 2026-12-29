@@ -1,0 +1,1259 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\DisableLigatures{encoding=T1,family=lmtt}
+\usepackage[a4paper,top=20mm,bottom=19mm,left=22mm,right=22mm,headheight=15pt,headsep=7mm]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx,array}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{tikz}
+
+\definecolor{navy}{HTML}{002D62}
+\definecolor{muted}{HTML}{525F70}
+\definecolor{rulegray}{HTML}{CCD3DC}
+\hypersetup{colorlinks=true,linkcolor=navy,urlcolor=navy,
+  pdftitle={Projet Python POO},
+  pdfauthor={Daphné Lotterie, Tom Bussard et Clement Calviac},
+  pdfsubject={Architecture, données et résultats du moteur de backtest}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{3em}
+\linespread{1.025}
+\raggedbottom
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\rubrique}[1]{\par\vspace{5pt}\textbf{#1}\par\nobreak}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\titleformat{\section}{\Large\bfseries\color{navy}}{\thesection}{.7em}{}
+\titlespacing*{\section}{0pt}{0pt}{10pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{muted}Projet Python POO}
+\fancyhead[R]{\small\color{muted}Daphné Lotterie, Tom Bussard et Clement Calviac}
+
+\fancyfoot[R]{\footnotesize\color{muted}\thepage\,/\,\pageref*{fin-doc}}
+\renewcommand{\headrulewidth}{.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+
+\titleformat{\subsubsection}{\normalsize\bfseries\color{navy}}{}{0pt}{}
+\titlespacing*{\subsubsection}{0pt}{9pt}{4pt}
+\setcounter{secnumdepth}{2}
+\titleformat{\subsection}{\large\bfseries\color{navy}}{\thesubsection}{.6em}{}
+\titlespacing*{\subsection}{0pt}{10pt}{6pt}
+\setcounter{tocdepth}{2}
+
+\begin{document}
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{flushright}
+\small\color{muted}Daphné Lotterie, Tom Bussard et Clement Calviac
+\end{flushright}
+
+\vspace{15mm}
+\begin{center}
+\includegraphics[width=8.6cm]{images/logo-dauphine.jpg}\par
+\vspace{10mm}
+
+{\fontsize{29}{34}\selectfont\bfseries\color{navy}Projet Python POO\par}
+\vspace{2mm}
+{\large\color{muted}Programmation orientée objet\par}
+\end{center}
+
+\vspace{6mm}
+On a construit un moteur de backtest pour comparer des portefeuilles de
+cryptomonnaies sans vente à découvert. On peut le lancer depuis Python ou
+depuis une application web locale.
+
+\textbf{La question du projet.} Faut-il surtout bien choisir les actifs,
+bien les pondérer ou savoir quand investir ?
+Le code sépare ces trois décisions pour pouvoir en changer une seule à la fois.
+
+\vspace{5mm}
+{\large\bfseries\color{navy}Lancer le projet\par}
+On utilise Python 3.12. Après avoir décompressé l'archive, on conserve le
+dossier complet. Les chemins sont calculés à partir des fichiers du projet.
+
+\textbf{Méthode 1. Double-cliquer sur le fichier de lancement.}
+Sous Windows, on ouvre \code{LANCER.cmd}. Le programme crée un environnement
+virtuel et installe les bibliothèques nécessaires au premier démarrage.
+
+\textbf{Méthode 2. Passer par le terminal.}
+Dans un environnement virtuel activé à la racine du projet, on installe
+les bibliothèques une fois, puis on lance l'interface.
+
+\smallskip
+\begin{tabularx}{\linewidth}{@{}YY@{}}
+\toprule
+\textbf{Installation} & \textbf{Lancement}\\
+{\small\code{python -m pip install -r requirements.txt}} & \texttt{python app.py -{}-ouvrir}\\
+\bottomrule
+\end{tabularx}
+\par\vspace{3pt}
+Le navigateur s'ouvre sur \href{http://127.0.0.1:8766/}{\code{http://127.0.0.1:8766/}}.
+On garde le terminal ouvert pendant l'utilisation. La combinaison \code{Ctrl+C}
+arrête le serveur.
+
+\textbf{Pour reproduire les résultats.}
+Le dossier \code{donnees} contient les prix, les capitalisations, les
+correspondances entre actifs et le MVRV du Bitcoin.
+Après l'installation, les simulations, les graphiques et les tests fonctionnent
+hors ligne. La commande \texttt{python -m crypto\_backtest -{}-study} recrée les
+tableaux de l'étude.
+\end{titlepage}
+
+\setcounter{page}{2}
+\renewcommand{\contentsname}{Sommaire}
+{\setlength{\parskip}{1pt}\tableofcontents}
+\newpage
+
+\section{Architecture du projet}\label{architecture}
+
+Pour isoler l'effet d'une décision, il faut pouvoir la changer sans toucher au
+reste. Si on remplace le momentum par la volatilité, les actifs sont classés
+autrement, mais on valorise les positions de la même façon. C'est cette
+distinction qui guide le découpage du package \code{crypto_backtest}.
+
+\subsection{Du dictionnaire au résultat}
+
+Le point d'entrée est \code{run_backtest(config)} dans \code{engine.py}. Que
+l'on passe par un script, le terminal ou l'application, on transmet un
+dictionnaire et on reçoit un objet \code{BacktestResult}. Les trois chemins
+utilisent donc les mêmes conventions de date, de frais et de performance.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,
+ box/.style={draw=navy,thin,fill=navy!3,minimum height=.76cm,align=center,
+    text=navy,font=\small,inner xsep=7pt},
+ flow/.style={->,>=stealth,draw=navy,thin},
+ note/.style={font=\footnotesize,text=muted}]
+\node[box] (c) at (0,0) {\code{Config}};
+\node[box] (d) at (4.1,.89) {\code{DataSource}};
+\node[box] (s) at (4.1,-.89) {\code{Strategy}};
+\node[box] (e) at (8.5,0) {\code{run_backtest}};
+\node[box] (r) at (13.05,0) {\code{BacktestResult}};
+\draw[flow] (c.east) -- ++(.6,0) |- (d.west);
+\draw[flow] (c.east) -- ++(.6,0) |- (s.west);
+\draw[flow] (d.east) -- (6.34,.89) |- (e.west);
+\draw[flow] (s.east) -- (6.34,-.89) |- (e.west);
+\draw[flow] (e.east) -- (r.west);
+\node[note] at (0,-.73) {Paramètres};
+\node[note] at (4.1,1.58) {API ou CSV};
+\node[note] at (4.1,-1.58) {Scores et poids cibles};
+\node[note] at (8.5,-.73) {Boucle quotidienne};
+\node[note] at (13.05,-.73) {Tableaux et indicateurs};
+\end{tikzpicture}
+\end{center}
+
+La classe \code{Config} vérifie les paramètres dans \code{__post_init__}.
+On crée un objet à partir du dictionnaire pour pouvoir, par exemple, convertir
+les dates en objets pandas sans modifier la saisie de départ. Le décorateur
+\code{@dataclass} génère le constructeur. On l'utilise aussi pour regrouper
+les sept sorties du calcul dans un même résultat.
+
+\subsection{Le rôle de chaque fichier}
+
+{\small
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule
+\textbf{Fichier} & \textbf{Responsabilité}\\
+\midrule
+\code{config.py}, \code{sample.py} & Définir les paramètres, les deux thèmes et les configurations prêtes à lancer.\\
+\code{collect.py}, \code{data.py} & Interroger les API publiques, lire les fichiers et aligner les séries sur un calendrier quotidien.\\
+\code{strategies.py} & Classer les actifs, répartir le capital et appliquer les contraintes.\\
+\code{exposure.py}, \code{trials.py} & Fixer la part investie et tester les calendriers et les rotations.\\
+\code{engine.py} & Valoriser les quantités détenues, enregistrer les transactions et calculer la performance.\\
+\code{study.py} & Relancer des scénarios comparables, puis calculer les rendements par année et par fenêtre glissante.\\
+\code{checks.py} & Vérifier des cours sur des archives Binance téléchargées séparément.\\
+\code{errors.py} & Distinguer une mauvaise configuration, un problème de données et une contrainte irréalisable.\\
+\code{app.py}, \code{interface/} & Transformer le formulaire en paramètres et présenter les sorties du moteur dans le navigateur.\\
+\bottomrule
+\end{tabularx}}
+
+Dans \code{sample.py}, on utilise \code{deepcopy} pour copier aussi la liste des
+actifs et le dictionnaire des contraintes. On peut ainsi retirer le BNB d'un
+scénario sans le retirer du portefeuille de référence.
+\newpage
+
+\subsection{Héritage et composition}
+
+Quatre classes abstraites fixent chacune une méthode à écrire. Les classes filles
+en donnent des versions interchangeables.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,
+ abs/.style={draw=navy,thin,fill=navy,text=white,minimum width=3.6cm,minimum height=.95cm,align=center,font=\footnotesize},
+ child/.style={draw=navy!55,thin,fill=navy!3,text=navy,minimum width=3.2cm,minimum height=.5cm,font=\footnotesize,inner sep=1pt},
+ flow/.style={draw=navy,thin},
+ note/.style={font=\footnotesize,text=muted}]
+\foreach \x/\name/\method in {0/DataSource/load,4.1/Signal/scores,8.2/Weighting/weights,12.2/Exposure/decide}
+  \node[abs] (\name) at (\x,0) {\texttt{\name}\\\texttt{\method()}};
+\foreach \x/\parent/\i/\name in {0/DataSource/1/CsvDataSource,0/DataSource/2/ApiDataSource,
+  4.1/Signal/1/SizeSignal,4.1/Signal/2/MomentumSignal,4.1/Signal/3/LowVolSignal,
+  8.2/Weighting/1/EqualWeight,8.2/Weighting/2/CapWeight,8.2/Weighting/3/InverseVolWeight,
+  12.2/Exposure/1/BtcTrend,12.2/Exposure/2/MvrvTrend,12.2/Exposure/3/MonthOfYear,12.2/Exposure/4/TurnOfMonth,12.2/Exposure/5/Weekday}{
+  \node[child] at (\x+.25,-.35-.62*\i) {\texttt{\name}};
+  \draw[flow] (\x-1.6,-.475) |- (\x-1.35,-.35-.62*\i);}
+\node[draw=navy,thin,fill=navy!10,text=navy,minimum width=11.9cm,minimum height=.62cm,font=\footnotesize] (S) at (8.2,1.45)
+  {\texttt{Strategy} réunit un signal, une pondération et, au choix, une règle d'exposition};
+\foreach \n/\q in {Signal/Quoi acheter ?,Weighting/Avec quels poids ?,Exposure/Quand investir ?}{
+  \draw[flow] (\n.north) -- (\n.north |- S.south);
+  \node[note,anchor=west] at ([yshift=.31cm]\n.north) {\q};}
+\end{tikzpicture}
+\end{center}
+
+On utilise l'héritage lorsque deux classes doivent offrir la même opération.
+La classe abstraite \code{DataSource} impose une méthode \code{load}.
+\code{CsvDataSource} lit les fichiers du projet. \code{ApiDataSource}
+demande à \code{Collector} d'enregistrer une collecte, puis réutilise la
+lecture CSV. Les contrôles de dates et de valeurs s'appliquent donc aux deux
+sources. Les tests peuvent remplacer les clients réseau par des objets qui
+renvoient des réponses connues.
+
+Pour construire une stratégie, on utilise la composition. Un objet
+\code{Strategy} contient un signal, une méthode de pondération, une liste
+de contraintes et, si on le souhaite, une règle d'exposition. On peut ainsi conserver le classement par taille d'un indice
+Layer~1 et passer à des poids égaux en changeant uniquement
+\code{weighting}.
+
+\rubrique{Exemple de configuration}
+Le scénario suivant retient les trois meilleures performances sur trente
+jours dans la DeFi. Il donne davantage de poids aux actifs les moins volatils,
+dans la limite de 45\,\% par actif.
+
+{\small
+\begin{verbatim}
+from crypto_backtest import run_backtest
+
+config = dict(
+    start="2026-01-01", end="2026-12-20", source="csv",
+    universe="decentralized-finance-defi", initial=100,
+    signal="momentum", n=3, window=30, frequency="monthly",
+    weighting="inverse_vol", constraints={"max_weight": 0.45}
+)
+result = run_backtest(config)
+print(result)
+result.export("exports/exemple")
+\end{verbatim}
+}
+
+\newpage
+
+\subsection{Ajouter un signal sans modifier le moteur}
+
+Dans \code{strategies.py}, le décorateur \code{@register_signal} associe un nom
+à chaque classe de signal. Pour tester une hypothèse de retour à la moyenne,
+on peut reprendre le momentum et inverser son signe.
+
+{\small
+\begin{verbatim}
+from crypto_backtest.strategies import MomentumSignal, register_signal
+
+@register_signal("reversal")
+class Reversal(MomentumSignal):
+    def scores(self, prices, caps):
+        return -super().scores(prices, caps)
+
+other = run_backtest(config | {"signal": "reversal"})
+\end{verbatim}
+}
+
+La méthode \code{scores} renvoie une série indexée par symbole. Comme on
+retient les scores les plus élevés, changer le signe du rendement sélectionne
+les baisses les plus fortes. Le dictionnaire d'origine reste disponible pour
+la comparaison.
+
+Une pondération hérite de \code{Weighting}, implémente \code{weights}
+et rejoint \code{WEIGHTINGS}. Les deux classes abstraites \code{Signal}
+et \code{Weighting} permettent à chaque règle de préciser ses besoins via
+\code{history} et \code{needs_caps}. En combinant un signal à 30 jours et
+une pondération qui demande 91 clôtures, le moteur charge les 91 nécessaires.
+Une contrainte expose \code{apply} et rejoint \code{CONSTRAINTS}.
+
+\rubrique{Ajouter une règle de calendrier}
+On veut par exemple limiter l'exposition à la moitié du portefeuille
+le samedi et le dimanche. Comme le jour de la semaine est connu à l'avance,
+on n'a pas besoin du cours du BTC. On reprend la configuration de la page
+précédente.
+
+{\small
+\begin{verbatim}
+import pandas as pd
+from crypto_backtest.exposure import Exposure, register_exposure
+
+@register_exposure("demi_weekend")
+class DemiWeekend(Exposure):
+    needs_btc = False
+
+    def decide(self, held, known, mvrv):
+        part = pd.Series(1.0, index=known.index)
+        part.loc[held.weekday >= 5] = 0.5
+        return part
+
+test = run_backtest(config | {"exposure": "demi_weekend"})
+print(test.targets.head())
+\end{verbatim}
+}
+
+\code{known.index} donne la date de décision et \code{held} la journée
+dont on va percevoir le rendement. C'est donc le vendredi à la clôture
+que l'on passe à 50\,\%. Le dimanche soir, on rétablit l'exposition à
+100\,\%. Le moteur continue à gérer les ordres et les frais.
+\newpage
+
+\section{Données de marché}\label{sources}
+
+\subsection{Quatre fichiers pour des historiques de durées différentes}
+
+Les prix de clôture viennent du marché au comptant de Binance. Les
+identifiants, les paires, les catégories et les capitalisations viennent de
+CoinGecko. On a conservé les données de la collecte du 22 décembre 2026 et
+arrêté tous les calculs au 20 décembre pour garder la même date de fin.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}llY@{}}
+\toprule
+\textbf{Fichier} & \textbf{Couverture} & \textbf{Contenu}\\
+\midrule
+\code{prices.csv} & 17/08/2017 au 20/12/2026 & 49\,028 clôtures en USDT sur 3\,413 dates, selon les dates de cotation.\\
+\code{caps.csv} & 23/12/2025 au 20/12/2026 & 363 observations par actif en dollars, à minuit UTC.\\
+\code{mvrv.csv} & 01/01/2016 au 20/12/2026 & 4\,007 valeurs du MVRV du Bitcoin, publiées par Coin Metrics.\\
+\code{universe.csv} & 22/12/2026 & 18 identifiants CoinGecko, leur thème, leur paire et la date de collecte.\\
+\bottomrule
+\end{tabularx}}
+
+On a fixé deux listes de candidats dans \code{sample.py}. Le collecteur
+vérifie la catégorie, parcourt ses membres et cherche la paire au comptant
+en USDT de chaque identifiant. Le symbole seul peut être ambigu. On refuse
+les correspondances multiples et on conserve l'identifiant d'origine.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule
+\textbf{Thème} & \textbf{Symboles retenus}\\
+\midrule
+Layer 1 & BTC, ETH, BNB, SOL, ADA, AVAX, XRP, LTC, BCH, TRX, XLM, ETC\\
+Finance décentralisée & LINK, UNI, AAVE, CRV, LDO, PENDLE\\
+\bottomrule
+\end{tabularx}}
+
+On a retenu davantage de candidats Layer~1 car plusieurs de ces paires
+cotent depuis 2017 ou 2018. Le moteur peut ainsi choisir cinq titres parmi
+onze dès janvier 2020. Les protocoles DeFi permettent de tester l'entrée
+progressive d'actifs plus récents. On utilise un sous-ensemble des deux
+catégories et on ne prétend pas couvrir tout le marché.
+
+Le client \code{python-binance} gère les lots de bougies quotidiennes. On
+écarte la journée UTC en cours. Avec \code{pycoingecko}, on parcourt les
+pages de paires et de marchés, on espace les appels de 13 secondes et on
+limite les tentatives à trois. En cas d'échec, \code{DataError} conserve
+l'erreur d'origine.
+
+\subsection{Ce qui est connu à chaque date}
+
+Pour entrer à la clôture du jour \(J\), un actif doit avoir au moins
+31 clôtures consécutives jusqu'à \(J-1\), et davantage si la règle l'exige.
+Une case vide avant la première cotation est normale. Un trou après le début
+de la série provoque une erreur. On ne prolonge jamais un prix vers le passé.
+
+Onze actifs sont admissibles au 1\textsuperscript{er} janvier 2020.
+PENDLE/USDT débute le 3 juillet 2023. Au 1\textsuperscript{er} août,
+29 clôtures sont connues. Il entre dans le panier équipondéré le
+1\textsuperscript{er} septembre.
+
+Si Binance ne renvoie aucune bougie sur la période, on interroge la date de
+la première. Si elle est postérieure à la fin, l'actif reste hors classement.
+Sinon, on signale une erreur. La colonne \code{first_expected} fixe la
+première clôture attendue pour contrôler aussi le début du fichier.
+
+L'accès gratuit de CoinGecko couvre les 365 derniers jours. On retient la
+capitalisation de \(J-2\) à 0~h UTC pour laisser une marge de publication.
+Si cette observation manque, le calcul s'arrête. La colonne
+\code{current_cap_usd} décrit la collecte et n'intervient jamais dans un
+classement passé. Les stratégies qui utilisent les seuls prix peuvent
+remonter plus loin.
+\newpage
+
+\section{Construction des portefeuilles}\label{regles}
+
+\subsection{Classer les actifs admissibles}
+
+On note \(P_{i,t}\) la clôture de l'actif \(i\) au jour \(t\), et
+\(t=J-1\) la dernière clôture connue quand on prépare les ordres du jour
+\(J\). À chaque sélection, on trie les scores dans l'ordre décroissant.
+En cas d'égalité, on retient d'abord le symbole qui vient en premier dans
+l'ordre alphabétique.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}llY@{}}
+\toprule
+\textbf{Signal} & \textbf{Score} & \textbf{Interprétation}\\
+\midrule
+\code{market_cap} & \(C_{i,J-2}\) & Les plus grandes capitalisations connues.\\
+\code{momentum} & \(P_{i,t}/P_{i,t-L}-1\) & Les plus fortes performances sur les \(L\) derniers jours.\\
+\code{low_vol} & \(-\sigma_{i,L}\) & Les plus faibles écarts-types des \(L\) rendements quotidiens.\\
+\bottomrule
+\end{tabularx}}
+
+On garde les \(N\) premiers. Si on en demande cinq et que quatre seulement
+sont admissibles, on lève une exception. Avec \code{n="all"}, on accepte
+un nombre variable de lignes. Le panier équipondéré de référence passe ainsi
+de onze à dix-huit actifs au fil des cotations.
+
+\subsection{Pondérer puis plafonner}
+
+Pour les \(N\) actifs choisis, les poids avant contrainte valent
+\[
+  w_i^{\text{égal}}=\frac1N,\qquad
+  w_i^{\mathrm{taille}}=\frac{C_i}{\sum_j C_j},\qquad
+  w_i^{\mathrm{inv.vol.}}=
+       \frac{1/\sigma_{i,L}}{\sum_j 1/\sigma_{j,L}}.
+\]
+Le calcul de volatilité utilise l'écart-type d'échantillon. On refuse une
+volatilité nulle pour la pondération inverse, car la division serait
+impossible. Le classement et la pondération sont indépendants. On peut
+choisir les trois meilleurs rendements DeFi puis les pondérer par l'inverse
+de leur volatilité.
+
+\rubrique{Pourquoi séparer le score du poids ?}
+Deux actifs déjà retenus ont des volatilités de \(2\,\%\) et \(4\,\%\) par
+jour. En les équipondérant, on place 50 USDT sur chacun pour un capital de
+100. En pondérant par l'inverse des volatilités, les coefficients bruts
+valent 50 et 25. On attribue donc 66,67 USDT au premier et 33,33 au second,
+quel que soit le critère qui les a fait entrer dans le panier.
+
+\rubrique{Exemple de redistribution}
+Partons de 70\,\%, 20\,\% et 10\,\%. Avec un plafond de 50\,\%, on bloque
+le premier actif à 50\,\%. On répartit le solde dans les proportions deux
+tiers et un tiers. Les cibles valent donc 50\,\%, 33,33\,\% et 16,67\,\%.
+Si une autre ligne dépasse la limite, on recommence avec les lignes encore
+libres. À trois actifs, un plafond de 30\,\% serait irréalisable.
+
+\newpage
+\subsection{Décider de rester investi}\label{exposer}
+
+Une fois les actifs et les poids fixés, il reste à choisir la part \(e_J\) du
+capital que l'on investit, entre 0 et 1. Les cibles deviennent \(e_J\,w_i\) et
+le reste attend en USDT sans rémunération. Les cinq règles de l'étude
+principale conservent les mêmes poids relatifs au sein de la poche risquée.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule
+\textbf{Règle} & \textbf{Part investie}\\
+\midrule
+\code{btc_trend} & 100\,\% si la clôture du BTC de la veille dépasse la moyenne des 200 dernières, veille comprise. Zéro sinon.\\
+\code{mvrv_trend} & Moyenne de votes. On compare le MVRV du Bitcoin à ses moyennes exponentielles de 30 à 180 jours.\\
+\code{month_of_year} & Selon le mois. En mars, juin, novembre et décembre, une partie dépend d'un vote de tendance du BTC.\\
+\code{turn_of_month} & Derniers et premiers jours du mois, moyenne de quatre définitions.\\
+\code{weekday} & Zéro le jeudi et le dimanche. Les autres jours, deux votes de tendance du BTC, de 2 à 28 jours et de 15 à 90 jours.\\
+\bottomrule
+\end{tabularx}}
+
+\rubrique{Le rôle du MVRV}
+Le \href{https://coverage.coinmetrics.io/asset-metrics/CapMVRVCur}{MVRV}
+est le rapport entre la capitalisation de marché du Bitcoin et sa capitalisation
+réalisée. Pour cette dernière, on valorise les unités au prix de leur dernier
+transfert. On s'intéresse au sens de variation du ratio.
+
+On compare cinq couples de moyennes exponentielles. On donne la moitié du
+capital au premier groupe, qui compare 1 jour à 30 et 60 jours. L'autre moitié
+correspond au groupe qui compare 3 jours à 90, 120 et 180 jours. Dans chaque
+groupe, la fraction investie est la proportion de moyennes rapides au-dessus de
+leur moyenne lente. Un vote favorable sur deux et deux sur trois donnent
+\(\frac{1}{2}(\frac12+\frac23)=58{,}33\,\%\) d'exposition.
+
+\rubrique{Classement et changement d'exposition}
+Le filtre BTC est revu aux dates de sélection. Les quatre autres règles
+sont lues chaque soir. Quand la part change entre deux sélections, on
+réutilise le dernier classement et on rétablit les poids relatifs de la cible.
+La colonne \code{selection_date} permet de retrouver son origine.
+
+On peut le vérifier dans le
+\href{http://127.0.0.1:8766/?preset=vol_mvrv&date=2026-05-22\#decision}{journal du 22 mai 2026}.
+Le panier a été classé le 1\textsuperscript{er} mai. Le MVRV du 21 mai
+vaut 1,431840. Les colonnes \code{votes_short} et \code{votes_long}
+donnent 1 et 2, soit les 58,33\,\% de l'exemple ci-dessus. Pour 605,99
+USDT d'achats et de ventes, on paie environ 0,606 USDT.
+
+Des essais complémentaires séparent le BTC des autres actifs. La classe
+\code{Split} redéfinit \code{allocate} pour répartir les deux parts.
+La somme des parts ne dépasse jamais 100\,\%. Une position vendeuse est
+refusée, quelle que soit la règle.
+
+\rubrique{Ce que l'on connaît à la clôture}
+À la clôture de \(J\), le calendrier de \(J+1\) est connu. Les cours utilisés
+pour la décision s'arrêtent à \(J-1\). On retient aussi \(J-1\) pour le MVRV
+et on refait le calcul avec \(J-2\). On charge au moins deux années d'historique
+pour initialiser les moyennes. Le filtre BTC est testé sur 100, 200 et
+300 jours, page~\pageref{robustesse}.
+\newpage
+
+\section{Calcul de la performance}\label{calcul}
+
+\subsection{L'ordre des opérations}
+
+Le premier portefeuille est constitué à la clôture de départ. On refait
+ensuite la sélection tous les jours, tous les sept jours à partir de cette
+date ou le premier jour du mois. La distinction essentielle porte sur les
+positions qui ont porté la performance pendant la journée.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule
+\textbf{Moment} & \textbf{Traitement dans la boucle}\\
+\midrule
+Clôture de \(J-1\) & On dispose des prix nécessaires au calcul des scores pour la décision de \(J\).\\
+Clôture de \(J\) & On valorise d'abord les anciennes quantités. Si la sélection ou l'exposition est revue, on calcule les transactions, on déduit les frais et on enregistre les nouvelles quantités.\\
+De \(J\) à \(J+1\) & Les nouvelles positions portent la performance de cet intervalle. Les quantités restent fixes entre deux décisions.\\
+\bottomrule
+\end{tabularx}}
+
+Avec 50 USDT sur A et 50 sur B, une hausse de 10\,\% de A et un prix stable
+pour B portent la valeur à 105. Le poids effectif de A vaut \(55/105\),
+soit 52,38\,\%. Le plafond porte sur les poids cibles aux dates de décision.
+Les poids effectifs peuvent donc le dépasser ensuite.
+
+\rubrique{Paiement des frais}
+Si \(V^-\) est la valeur avant transaction, \(x_i^-\) le montant déjà
+détenu et \(w_i\) la cible, la commission \(F\) vérifie
+\[
+  F=f\sum_{i\ne\mathrm{USDT}}\left|(V^--F)w_i-x_i^-\right|.
+\]
+Pour 10 points de base, \(f=0{,}001\). On paie sur les ventes et sur les
+achats. On part de \(F=0\) puis on réévalue le membre de droite jusqu'à
+stabilisation. Vendre 100 USDT de A et réinvestir le solde dans B coûte
+environ 0,1998 USDT. On exclut la constitution initiale et on valorise les
+positions finales sans les liquider.
+
+\subsection{Les cinq indicateurs}
+
+Pour \(T\) rendements quotidiens \(r_t=V_t/V_{t-1}-1\), on note
+\(s_r\) leur écart-type d'échantillon et \(r_f\) le taux sans risque annuel.
+La série en base 100 vaut \(100\,V_t/V_0\), même si le capital initial change.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule
+\textbf{Indicateur} & \textbf{Calcul sur les clôtures quotidiennes}\\
+\midrule
+Rendement total & \(V_T/V_0-1\)\\
+Rendement annualisé & \((V_T/V_0)^{365/T}-1\)\\
+Volatilité annualisée & \(s_r\sqrt{365}\)\\
+Ratio de Sharpe & \(\sqrt{365}\,[\bar r-((1+r_f)^{1/365}-1)]/s_r\)\\
+Drawdown maximal & \(\min_t\{V_t/\max_{0\leq u\leq t} V_u-1\}\)\\
+\bottomrule
+\end{tabularx}}
+
+Les cryptos cotent sept jours sur sept. On retient donc 365 jours. Le
+Sharpe utilise une moyenne arithmétique et un taux nul par défaut. Il reste
+indéfini si la dispersion est nulle. L'annualisation en racine du temps
+suppose que les corrélations entre rendements successifs sont négligeables.
+\newpage
+
+\section{Résultats et interprétation}\label{resultats}
+
+Sauf mention contraire, les simulations couvrent la période du 1\textsuperscript{er}
+janvier 2020 au 20 décembre 2026, soit 2\,546 clôtures et 84 dates de
+sélection. On part de 100 USDT et on paie 10 points de base par achat
+et par vente.
+
+\subsection{Quoi acheter, et avec quels poids ?}\label{comparaison}
+
+Le momentum et la faible volatilité diffèrent aussi par leur pondération dans
+les deux scénarios de départ. On croise donc les deux signaux avec les deux
+pondérations. À signal identique, on retrouve les mêmes cinq actifs.
+
+\begin{center}
+\includegraphics[page=3,width=\linewidth]{images/courbes.pdf}\par
+{\footnotesize\color{muted}Trois trajectoires en base 100 sur une échelle logarithmique.
+Les deux premières isolent le changement de sélection et les deux dernières, le changement de poids.}
+\end{center}
+
+\rubrique{Quatre combinaisons sur cinq périodes}
+Chaque colonne indique un Sharpe annualisé sans filtre, à taux sans risque nul.
+Pour les deux signaux sur 30 jours, on teste des poids égaux puis des poids
+inverses de la volatilité. On revoit la sélection chaque mois.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\toprule
+\textbf{Période} & \textbf{Mom. égal} & \textbf{Mom. inverse} & \textbf{Vol. égale} & \textbf{Vol. inverse}\\
+\midrule
+2020 à 2026 & \(0{,}773\) & \(0{,}843\) & \(0{,}987\) & \(1{,}064\)\\
+2020 à 2022 & \(1{,}163\) & \(1{,}219\) & \(1{,}220\) & \(1{,}290\)\\
+2023 à 2026 & \(0{,}348\) & \(0{,}429\) & \(0{,}764\) & \(0{,}861\)\\
+2022 à 2026 & \(-0{,}094\) & \(-0{,}020\) & \(0{,}258\) & \(0{,}327\)\\
+2026 seule & \(-0{,}767\) & \(-0{,}705\) & \(-1{,}206\) & \(-1{,}261\)\\
+\bottomrule
+\end{tabularx}}
+
+Sur la période complète, à poids égaux, passer du momentum à la faible
+volatilité fait passer le Sharpe de 0,773 à 0,987, soit un gain de 0,214.
+À classement inchangé, la pondération inverse ajoute 0,076 pour la faible
+volatilité. Les écarts sont calculés avant arrondi.
+
+\rubrique{Que devient le classement quand on déplace les dates ?}
+Les périodes 2020 à 2022 et 2023 à 2026 ne partagent aucun rendement.
+À poids égaux, l'écart de Sharpe en faveur de la faible volatilité vaut
+0,057 sur la première et 0,416 sur la seconde. En 2026 seule, le momentum
+passe devant pour les deux pondérations. Les quatre Sharpe restent négatifs.
+
+{\footnotesize\color{muted}\raggedright L'onglet \textbf{Comparaison} permet de relancer chaque case.
+Les rendements, volatilités et reculs sont dans \code{resultats/croisement.csv}.\par}
+
+\newpage
+\subsection{Quand être investi ?}\label{quand}
+
+\subsubsection{Que change le filtre de tendance ?}\label{filtre}
+
+On applique le même filtre à quatre portefeuilles pour
+distinguer le choix des actifs de la décision de rester investi.
+
+\begin{center}
+\includegraphics[page=1,width=\linewidth]{images/courbes.pdf}\par
+{\footnotesize\color{muted}Valeurs quotidiennes en base 100, échelle logarithmique.
+Une même hauteur correspond à un même rapport de valeurs.}
+\end{center}
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Yrrrrr@{}}
+\toprule
+\textbf{Portefeuille} & \textbf{Base finale} & \textbf{Rdt. ann.} & \textbf{Vol. ann.} & \textbf{Sharpe} & \textbf{Recul max.}\\
+\midrule
+Bitcoin & \(644{,}97\) & \(30{,}65\,\%\) & \(60{,}23\,\%\) & \(0{,}75\) & \(-76{,}63\,\%\)\\
+Bitcoin filtré & \(426{,}18\) & \(23{,}11\,\%\) & \(43{,}31\,\%\) & \(0{,}70\) & \(-62{,}36\,\%\)\\
+Panier équipondéré & \(1\,701{,}95\) & \(50{,}16\,\%\) & \(78{,}74\,\%\) & \(0{,}92\) & \(-77{,}39\,\%\)\\
+Panier filtré & \(1\,204{,}99\) & \(42{,}90\,\%\) & \(60{,}28\,\%\) & \(0{,}90\) & \(-61{,}28\,\%\)\\
+Momentum & \(765{,}08\) & \(33{,}89\,\%\) & \(82{,}37\,\%\) & \(0{,}77\) & \(-84{,}14\,\%\)\\
+Momentum filtré & \(761{,}14\) & \(33{,}79\,\%\) & \(65{,}15\,\%\) & \(0{,}77\) & \(-66{,}87\,\%\)\\
+Faible volatilité & \(3\,066{,}12\) & \(63{,}38\,\%\) & \(68{,}42\,\%\) & \(1{,}06\) & \(-76{,}91\,\%\)\\
+Faible vol. filtrée & \(2\,955{,}37\) & \(62{,}52\,\%\) & \(54{,}77\,\%\) & \(1{,}16\) & \(-60{,}35\,\%\)\\
+\bottomrule
+\end{tabularx}}
+
+Le momentum retient les cinq meilleurs rendements sur 30 jours à poids égaux.
+La faible volatilité retient les cinq écarts-types les plus bas sur 30 jours
+et pondère les actifs par l'inverse de ces écarts-types. Ce choix est
+relatif à l'univers crypto. Même la variante filtrée subit une baisse de
+60,35\,\% entre le 9 mai 2021 et le 10 mars 2023.
+
+\rubrique{Le coût de la protection}
+Le filtre laisse le portefeuille investi pendant 1\,489 des 2\,545
+intervalles entre clôtures, soit 58,51\,\%. Il réduit la volatilité mais
+aussi le rendement annualisé. Le Sharpe ne s'améliore que pour la faible
+volatilité. Le passage en réserve évite une partie des baisses et peut
+faire manquer le début d'une reprise.
+
+\rubrique{Un exemple chiffré}
+Pour la faible volatilité, le recul maximal passe de \(76{,}91\,\%\) à
+\(60{,}35\,\%\) en valeur absolue. La différence de rendement annualisé est
+de 0,86 point. Avec le bitcoin seul, la même règle coûte 7,54 points par an.
+L'effet dépend donc du portefeuille auquel on applique le filtre.
+
+\newpage
+\subsubsection{D'autres règles font-elles mieux que ce filtre ?}\label{exposition}
+
+On garde les quatre mêmes portefeuilles et on remplace seulement la règle
+d'exposition. Le tableau donne le Sharpe du 1\textsuperscript{er} janvier 2020
+au 20 décembre 2026, avec 10 points de base par ordre.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\toprule
+\textbf{Règle d'exposition} & \textbf{Bitcoin} & \textbf{Panier} & \textbf{Momentum} & \textbf{Faible vol.}\\
+\midrule
+Toujours investi & \(0{,}75\) & \(0{,}92\) & \(0{,}77\) & \(1{,}06\)\\
+Tendance du BTC & \(0{,}70\) & \(0{,}90\) & \(0{,}77\) & \(1{,}16\)\\
+Tendance du MVRV & \(1{,}11\) & \(1{,}19\) & \(0{,}96\) & \(1{,}36\)\\
+Mois de l'année & \(1{,}54\) & \(1{,}44\) & \(1{,}14\) & \(1{,}45\)\\
+Passage du mois & \(0{,}87\) & \(1{,}06\) & \(1{,}10\) & \(1{,}10\)\\
+Jours de la semaine & \(0{,}98\) & \(1{,}14\) & \(0{,}94\) & \(1{,}31\)\\
+\bottomrule
+\end{tabularx}}
+
+Avec le MVRV, le Sharpe dépasse celui du filtre BTC pour les quatre
+portefeuilles. Les règles de calendrier l'améliorent souvent aussi, mais le mois
+de l'année et le passage du mois laissent plus de 80\,\% du capital en USDT en
+moyenne. Leur Sharpe élevé va donc avec un rendement plus faible.
+
+\begin{center}
+\includegraphics[page=5,width=\linewidth]{images/courbes.pdf}\par
+{\footnotesize\color{muted}Faible volatilité avec trois choix d'exposition, base 100 et échelle logarithmique.
+Le classement mensuel et les poids relatifs à la sélection sont communs aux trois courbes.}
+\end{center}
+
+\rubrique{Que coûte un changement de position ?}
+Sur le panier de faible volatilité, on rapporte chaque montant échangé
+à la valeur du portefeuille avant frais. On additionne ces ratios et on
+divise par la durée en années. On obtient une rotation annuelle de 7,06 fois
+le capital pour la tendance du BTC, de 23,73 fois pour le MVRV et de
+132,69 fois pour les jours de la semaine. Une vente suivie d'un achat
+compte deux fois. Cette convention est cohérente avec les frais.
+
+\rubrique{Pourquoi regarder aussi les rendements ?}
+La règle du mois de l'année atteint un Sharpe de 1,45 pour un rendement
+annualisé de 28,12\,\%. La tendance du MVRV atteint 1,36 et 68,96\,\%.
+La première immobilise en moyenne quatre cinquièmes du capital en réserve.
+On compare donc chacune des règles à un portefeuille dont la part investie
+est fixée à partir de la même exposition moyenne.
+
+\newpage
+\subsubsection{Que se passe-t-il si on garde une part fixe en réserve ?}
+On se limite aux cinq actifs de faible volatilité pondérés par l'inverse de
+leur volatilité. Pour chaque règle, on calcule la part moyenne effectivement
+investie à la clôture sur les 2\,545 intervalles de rendement. La position du
+tout dernier soir n'intervient pas dans cette moyenne.
+
+Le témoin reprend cette part comme cible fixe. On lui donne les mêmes dates
+d'ordre, les mêmes cibles relatives et les mêmes frais que pour la règle.
+Entre deux ordres, les poids des deux portefeuilles évoluent avec les cours.
+La cible du témoin utilise une moyenne connue à la fin de la période. Elle
+sert à comprendre les écarts observés.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Yrrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{\textbf{Rdt. annuel}} & \multicolumn{2}{c}{\textbf{Recul max.}} & \textbf{Part} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+\textbf{Règle} & Règle & Témoin & Règle & Témoin & investie & \(t\)\\
+\midrule
+Tendance du BTC & \(62{,}52\) & \(42{,}78\) & \(-60{,}35\) & \(-54{,}55\) & \(58{,}51\) & \(1{,}63\)\\
+Tendance du MVRV & \(68{,}96\) & \(34{,}36\) & \(-43{,}25\) & \(-47{,}43\) & \(48{,}33\) & \(2{,}49\)\\
+Mois de l'année & \(28{,}12\) & \(14{,}99\) & \(-22{,}15\) & \(-21{,}51\) & \(19{,}26\) & \(2{,}79\)\\
+Passage du mois & \(21{,}19\) & \(12{,}11\) & \(-31{,}14\) & \(-19{,}16\) & \(17{,}29\) & \(1{,}22\)\\
+Jours de la semaine & \(58{,}80\) & \(24{,}53\) & \(-52{,}53\) & \(-41{,}38\) & \(40{,}59\) & \(2{,}44\)\\
+\bottomrule
+\end{tabularx}}
+{\footnotesize\color{muted}Période entière, frais inclus. Toutes les valeurs sont en pourcentage sauf la statistique \(t\).\par}
+
+La tendance du BTC limite le recul maximal par rapport au portefeuille
+toujours investi. Le témoin à 58,51\,\% d'exposition cible fait encore mieux
+sur ce critère. Seule la tendance du MVRV dépasse ici son témoin sur les
+deux critères de rendement annualisé et de recul maximal.
+
+\rubrique{Comparer les rendements de la même journée}
+On note \(d_t\) le rendement quotidien net de la règle moins celui du témoin.
+On rapporte \(\bar d\) à son erreur type en tenant compte des liens entre
+journées proches. Pour \(T\) observations, on pose \(u_t=d_t-\bar d\) et on
+utilise sept retards avec des poids décroissants.
+\[
+ \widehat{\mathrm{se}}(\bar d)^2 =
+ \frac{1}{T^2}\left[\sum_{t=1}^T u_t^2+
+ 2\sum_{k=1}^7(1-k/8)\sum_{t=k+1}^T u_t u_{t-k}\right],
+ \qquad t=\frac{\bar d}{\widehat{\mathrm{se}}(\bar d)}.
+\]
+Cette correction de \href{https://www.statsmodels.org/stable/generated/statsmodels.stats.sandwich_covariance.cov_hac.html}{Newey-West}
+tient compte d'une semaine de dépendance. Elle ne corrige ni le choix des règles
+après observation des résultats ni l'estimation de la cible sur l'échantillon.
+
+\rubrique{Attendre un jour de plus pour le MVRV}
+Lorsque l'on utilise \(J-2\) au lieu de \(J-1\), le rendement annualisé
+sur la période entière passe de 68,96\,\% à 73,21\,\%. En repartant le
+1\textsuperscript{er} décembre 2025, le rendement cumulé passe de
+\(+4{,}55\,\%\) à \(+1{,}46\,\%\). Sur cette seconde période, le \(t\) à
+\(J-1\) vaut 1,39. Le sens de l'écart de performance dépend de la période.
+On conserve le décalage d'un jour comme hypothèse principale.
+
+\newpage
+\subsection{Onze essais de stratégies et un contrôle}\label{essais}
+On a gardé les essais de calendrier et de MVRV pour mesurer l'effet des
+frais et des choix de dates. Huit règles arbitrent entre
+Bitcoin et USDT. Trois autres peuvent aussi détenir un panier d'altcoins.
+Les résultats sont calculés par le même moteur et se relancent depuis
+l'onglet \textbf{Essais}.
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}Yrrrrrr@{}}
+\toprule
+\textbf{Portefeuille} & \textbf{Investi} & \textbf{Brut/an} & \textbf{Net/an} & \textbf{Sharpe} & \textbf{Recul} & \textbf{Récent}\\
+\midrule
+Bitcoin seul & \(100{,}00\) & \(30{,}65\) & \(30{,}65\) & \(0{,}75\) & \(-76{,}63\) & \(-46{,}18\)\\
+\midrule
+Jours sans filtre & \(71{,}39\) & \(50{,}33\) & \(22{,}02\) & \(0{,}65\) & \(-79{,}86\) & \(-31{,}15\)\\
+Jours et momentum & \(40{,}60\) & \(51{,}33\) & \(32{,}82\) & \(0{,}98\) & \(-51{,}17\) & \(-5{,}25\)\\
+Week-end & \(14{,}97\) & \(11{,}50\) & \(1{,}20\) & \(0{,}15\) & \(-31{,}03\) & \(-3{,}09\)\\
+Rotation & \(61{,}90\) & \(88{,}02\) & \(47{,}40\) & \(1{,}07\) & \(-67{,}41\) & \(-2{,}38\)\\
+Passage du mois & \(17{,}29\) & \(20{,}80\) & \(16{,}27\) & \(0{,}87\) & \(-29{,}61\) & \(-13{,}22\)\\
+Mois de l'année & \(19{,}18\) & \(24{,}79\) & \(24{,}39\) & \(1{,}54\) & \(-18{,}76\) & \(-2{,}87\)\\
+Quatrième vendredi & \(8{,}88\) & \(0{,}20\) & \(-2{,}21\) & \(-0{,}07\) & \(-47{,}07\) & \(-14{,}70\)\\
+Réunions de la Fed & \(2{,}16\) & \(11{,}40\) & \(9{,}66\) & \(0{,}79\) & \(-10{,}80\) & \(-4{,}98\)\\
+Mélange calendaire & \(23{,}49\) & \(29{,}77\) & \(22{,}28\) & \(1{,}41\) & \(-17{,}15\) & \(-3{,}95\)\\
+MVRV, moyennes & \(48{,}32\) & \(42{,}90\) & \(40{,}07\) & \(1{,}11\) & \(-44{,}67\) & \(2{,}96\)\\
+MVRV standardisé & \(54{,}20\) & \(40{,}32\) & \(39{,}30\) & \(1{,}19\) & \(-48{,}21\) & \(-19{,}01\)\\
+\midrule
+Dernier vendredi & \(8{,}72\) & \(-0{,}01\) & \(-2{,}39\) & \(-0{,}09\) & \(-41{,}97\) & \(-11{,}11\)\\
+\bottomrule
+\end{tabularx}}
+{\footnotesize\color{muted}En pourcentage sauf le Sharpe. La part investie moyenne, les rendements annualisés,
+le Sharpe net et le recul maximal net couvrent toute la période. La dernière colonne donne
+le rendement net cumulé du 1\textsuperscript{er} décembre 2025 au 20 décembre 2026.\par}
+
+\rubrique{Quand les frais changent le classement}
+La rotation achète du BTC du dimanche au mercredi et des altcoins le vendredi
+et le samedi, avec des fractions différentes selon le jour. Le jeudi, tout
+reste en réserve. La performance annualisée passe de 88,02\,\% avant frais
+à 47,40\,\% après frais. On reconstitue la variation brute de chaque journée
+en ajoutant les frais du soir à la valeur de clôture avant de la diviser
+par la valeur nette de la veille.
+
+\rubrique{Trois essais avec des altcoins}
+La rotation et le mélange calendaire excluent ETH. Le scénario des
+\href{https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm}{réunions ordinaires de la Fed}
+investit un sixième en BTC et les cinq autres sixièmes dans les autres
+actifs admissibles, ETH compris. Le mélange répartit le capital à parts
+égales entre sept règles. On détaille les noms et les paramètres dans le
+\code{README.md}.
+
+\rubrique{Quatrième ou dernier vendredi ?}
+Le quatrième vendredi diffère du dernier dans les mois à cinq vendredis.
+Les échéances mensuelles sur
+\href{https://support.deribit.com/hc/en-us/articles/25944688876957-Contract-Introduction-Policy}{Deribit}
+motivent le contrôle de la dernière ligne. Les deux variantes perdent de
+l'argent après frais. On traite seulement le BTC au comptant.
+
+{\footnotesize\color{muted}\raggedright Les trois périodes sont dans \code{resultats/essai_regles.csv}.
+Leur découpage est rétrospectif. Essayer de nombreuses règles, dont 143 couples
+de seuils pour le MVRV standardisé, augmente le risque de retenir un résultat fortuit.\par}
+
+\newpage
+\subsection{Les résultats résistent-ils à d'autres hypothèses ?}\label{hypotheses}
+
+\subsubsection{La performance dépend-elle d'un seul actif ?}\label{exclusions}
+
+On mesure cette dépendance de deux façons. La première explique les gains d'un
+portefeuille déjà constitué. La seconde modifie la liste des candidats avant
+de relancer intégralement le backtest.
+
+\rubrique{Attribuer les gains de 2021}
+La faible volatilité filtrée gagne \(272{,}37\,\%\) en 2021. Pour relier
+cette variation aux positions, on calcule chaque jour le gain de l'actif
+\(i\) à partir des quantités détenues la veille. On divise la somme des gains
+par le capital disponible au début de l'année.
+\[
+    c_{i,a}=\frac{\sum_{t\in a}q_{i,t-1}(P_{i,t}-P_{i,t-1})}
+                         {V_{\text{début},a}},\qquad
+    R_a=\sum_i c_{i,a}-\frac{\sum_{t\in a}F_t}{V_{\text{début},a}}.
+\]
+BNB apporte 186,51 points, BCH 70,07 points et ETH 56,64 points. BTC retire
+58,79 points. Les frais retirent 4,51 points. Les autres actifs complètent le
+total. La somme de plusieurs contributions positives peut dépasser le
+rendement dès lors que certaines lignes enregistrent des pertes.
+
+\rubrique{Retirer un candidat, puis refaire les sélections}
+On repart du 1\textsuperscript{er} janvier 2020 en excluant successivement
+chacun des 18 candidats. On garde cinq positions quand le portefeuille est
+investi. Le filtre reste fondé sur le BTC, même quand celui-ci est retiré de
+la sélection. On compare chaque rendement annualisé à la référence de
+\(62{,}52\,\%\). Le tableau présente sept des dix-huit retraits.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\toprule
+\textbf{Retrait} & \textbf{Rdt. annualisé} & \textbf{Écart (pts)} & \textbf{Sharpe} & \textbf{Recul max.}\\
+\midrule
+BNB & \(49{,}41\,\%\) & \(-13{,}11\) & \(1{,}014\) & \(-60{,}52\,\%\)\\
+AVAX & \(55{,}42\,\%\) & \(-7{,}11\) & \(1{,}077\) & \(-60{,}35\,\%\)\\
+TRX & \(57{,}43\,\%\) & \(-5{,}09\) & \(1{,}077\) & \(-61{,}40\,\%\)\\
+ETH & \(62{,}02\,\%\) & \(-0{,}50\) & \(1{,}138\) & \(-59{,}65\,\%\)\\
+SOL & \(62{,}84\,\%\) & \(0{,}32\) & \(1{,}161\) & \(-60{,}35\,\%\)\\
+LTC & \(67{,}50\,\%\) & \(4{,}98\) & \(1{,}210\) & \(-57{,}89\,\%\)\\
+BTC & \(68{,}41\,\%\) & \(5{,}89\) & \(1{,}166\) & \(-58{,}93\,\%\)\\
+\bottomrule
+\end{tabularx}}
+
+Le retrait de BNB produit le recul le plus important. Le rendement annualisé
+passe à \(49{,}41\,\%\). On ne peut pas retrouver cette valeur en retranchant
+la contribution de BNB. Une autre position peut prendre sa place et la
+normalisation des poids change. L'exclusion de BTC augmente le rendement sur
+cette période. Rien ne garantit que cet effet persistera.
+
+\rubrique{Figer l'univers au départ}
+Une dernière simulation conserve uniquement les onze actifs admissibles dès
+janvier 2020. Le rendement annualisé de la stratégie filtrée passe à
+\(57{,}27\,\%\). Cette variante évalue l'effet des entrées en cours de période.
+Elle conserve le biais de survivance, car les actifs radiés depuis 2020
+restent absents des deux listes.
+
+{\footnotesize\color{muted}\raggedright Les dix-huit retraits sont disponibles dans
+\code{exclusions.csv}. Les contributions annuelles figurent dans
+\code{contributions_annuelles.csv}.\par}
+
+\newpage
+\subsubsection{L'effet de la date de départ}\label{robustesse}
+
+Pour comparer les années, on utilise la dernière valeur de l'année précédente.
+La première ligne commence le 1\textsuperscript{er} janvier 2020. La dernière
+s'arrête le 20 décembre 2026. Tous les rendements du tableau sont en
+pourcentage, frais inclus.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Yrrrrr@{}}
+\toprule
+\textbf{Année} & \textbf{BTC} & \textbf{BTC filtré} & \textbf{Momentum} & \textbf{Faible vol.} & \textbf{Faible vol. filtrée}\\
+\midrule
+2020 & \(301{,}67\) & \(197{,}01\) & \(232{,}99\) & \(346{,}22\) & \(218{,}20\)\\
+2021 & \(59{,}79\) & \(-5{,}44\) & \(828{,}15\) & \(458{,}51\) & \(272{,}37\)\\
+2022 & \(-64{,}21\) & \(3{,}15\) & \(-77{,}05\) & \(-63{,}08\) & \(3{,}41\)\\
+2023 & \(155{,}61\) & \(29{,}41\) & \(133{,}21\) & \(112{,}92\) & \(32{,}34\)\\
+2024 & \(121{,}31\) & \(82{,}11\) & \(10{,}60\) & \(167{,}91\) & \(142{,}35\)\\
+2025 & \(-6{,}33\) & \(-18{,}86\) & \(-29{,}49\) & \(-0{,}55\) & \(-5{,}33\)\\
+2026 & \(-47{,}01\) & \(-23{,}07\) & \(-40{,}69\) & \(-41{,}26\) & \(-20{,}57\)\\
+\bottomrule
+\end{tabularx}}
+
+En 2022, la faible volatilité passe de \(-63{,}08\,\%\) à \(+3{,}41\,\%\)
+avec le filtre. En 2023, le même filtre fait manquer une partie de la
+reprise. Le rendement passe de \(+112{,}92\,\%\) à \(+32{,}34\,\%\).
+
+\rubrique{Repartir de 100 à des dates différentes}
+On relance chaque portefeuille le 1\textsuperscript{er} janvier indiqué et
+on conserve le 20 décembre 2026 comme date de fin. On lit maintenant les
+rendements \textbf{cumulés} en pourcentage sur chaque période.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\toprule
+\textbf{Départ} & \textbf{Faible vol.} & \textbf{Faible vol. filtrée} & \textbf{Bitcoin} & \textbf{Bitcoin filtré}\\
+\midrule
+2020 & \(2\,966{,}12\) & \(2\,855{,}37\) & \(544{,}97\) & \(326{,}18\)\\
+2022 & \(19{,}04\) & \(141{,}20\) & \(-2{,}68\) & \(47{,}11\)\\
+2024 & \(52{,}51\) & \(77{,}61\) & \(5{,}12\) & \(8{,}80\)\\
+2026 & \(-41{,}92\) & \(-20{,}57\) & \(-47{,}72\) & \(-23{,}07\)\\
+\bottomrule
+\end{tabularx}}
+
+En partant de 2022, la faible volatilité filtrée gagne \(141{,}20\,\%\),
+contre \(47{,}11\,\%\) pour le BTC filtré. La performance de 2026 seule
+diffère de la ligne annuelle car on entre le 1\textsuperscript{er} janvier,
+sans prendre la variation depuis la clôture du 31 décembre.
+
+\subsubsection{Fenêtres glissantes et sensibilité}
+
+Chaque jour, on calcule \(V_t/V_{t-365}-1\). Sur 2\,181 fenêtres, la faible
+volatilité filtrée dépasse le BTC dans \(70{,}15\,\%\) des cas, contre
+\(63{,}27\,\%\) sans filtre. Sa pire fenêtre reste à \(-55{,}36\,\%\).
+Deux fenêtres voisines partagent 364 rendements quotidiens. On ne peut donc
+pas interpréter cette fréquence comme une probabilité de succès futur.
+
+Sur la période longue, le rendement annualisé de la faible volatilité filtrée
+passe de \(63{,}67\,\%\) sans frais à \(62{,}52\,\%\) avec 10 points de base,
+puis à \(60{,}81\,\%\) avec 25 points de base. On conserve les mêmes dates
+de sélection et les mêmes règles.
+
+Avec des moyennes de 100, 200 et 300 jours, les Sharpe obtenus valent
+1,12, 1,16 et 1,26. Choisir 300 jours sur cette seule comparaison
+reviendrait à régler le modèle sur les données qui servent à l'évaluer.
+
+\newpage
+\subsection{Le cas de 2026}\label{annee2026}
+
+\subsubsection{Pourquoi l'indice perd-il \texorpdfstring{48,26\,\%}{48,26 \%} en 2026 ?}\label{diagnostic}
+
+Cette fois, on repart de 100 à la clôture du 1\textsuperscript{er} janvier
+2026 et on s'arrête le 20 décembre, sans frais. Les capitalisations sont
+connues pour chaque décision. On peut donc comparer les trois familles
+sur les mêmes 354 clôtures, soit 353 rendements.
+
+\begin{center}
+\includegraphics[page=2,width=\linewidth]{images/courbes.pdf}\par
+{\footnotesize\color{muted}Trajectoires en base 100 du 1\textsuperscript{er} janvier au 20 décembre 2026.}
+\end{center}
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\toprule
+\textbf{Portefeuille} & \textbf{Rdt. total} & \textbf{Vol. ann.} & \textbf{Sharpe} & \textbf{Recul max.}\\
+\midrule
+Bitcoin & \(-47{,}72\,\%\) & \(49{,}36\,\%\) & \(-1{,}11\) & \(-55{,}57\,\%\)\\
+Marché plafonné & \(-48{,}26\,\%\) & \(51{,}69\,\%\) & \(-1{,}06\) & \(-57{,}53\,\%\)\\
+Marché sans plafond & \(-48{,}14\,\%\) & \(50{,}06\,\%\) & \(-1{,}10\) & \(-56{,}59\,\%\)\\
+Marché équipondéré & \(-49{,}03\,\%\) & \(49{,}36\,\%\) & \(-1{,}16\) & \(-57{,}56\,\%\)\\
+Layer 1 plafonné & \(-49{,}22\,\%\) & \(53{,}66\,\%\) & \(-1{,}03\) & \(-58{,}48\,\%\)\\
+Layer 1 équipondéré & \(-50{,}49\,\%\) & \(54{,}24\,\%\) & \(-1{,}07\) & \(-59{,}12\,\%\)\\
+Momentum 30 jours & \(-41{,}32\,\%\) & \(54{,}46\,\%\) & \(-0{,}74\) & \(-52{,}49\,\%\)\\
+Faible volatilité & \(-41{,}47\,\%\) & \(38{,}55\,\%\) & \(-1{,}24\) & \(-49{,}47\,\%\)\\
+Momentum DeFi & \(-50{,}74\,\%\) & \(73{,}31\,\%\) & \(-0{,}63\) & \(-60{,}69\,\%\)\\
+\bottomrule
+\end{tabularx}}
+
+\rubrique{Un marché en baisse}
+Les 18 actifs reculent entre les deux clôtures. Le BTC passe de
+88\,839,04 à 46\,442,97 USDT, soit \(-47{,}72\,\%\). L'indice retient
+les huit plus grandes capitalisations avec un plafond de 30\,\% par ligne.
+Il perd 0,53 point de plus que le BTC. Les cinq premières capitalisations
+Layer~1 sont plafonnées à 35\,\% ou réparties à parts égales.
+
+\rubrique{Une perte concentrée}
+ETH et BTC contribuent ensemble pour \(-28{,}33\) points, XRP pour
+\(-7{,}68\) et BNB pour \(-5{,}91\). Le classement porte sur la taille des
+actifs. Une capitalisation élevée ne protège pas contre la baisse des prix.
+
+\rubrique{Un Sharpe négatif}
+Le rendement quotidien moyen de l'indice est de \(-0{,}1496\,\%\) pour
+un écart-type de \(2{,}7053\,\%\). Avec un taux sans risque nul, le rapport
+de ces deux nombres multiplié par \(\sqrt{365}\) donne environ
+\(-1{,}06\). Le Sharpe est un ratio sans unité.
+
+Avec 10 points de base de frais sur les mêmes dates, la faible volatilité
+perd \(41{,}92\,\%\) sans filtre et \(20{,}57\,\%\) avec filtre. La version
+filtrée est investie de début septembre à début décembre. Son Sharpe reste
+négatif à \(-1{,}13\).
+
+\newpage
+\subsubsection{Que change le plafond de pondération ?}\label{poids}
+
+Les huit premiers du classement sont identiques dans les trois indices.
+Seule la façon de répartir le capital change. Pour mesurer la concentration
+d'un portefeuille dont les poids cibles valent \(w_i\), on calcule à chaque
+rééquilibrage le nombre effectif de positions
+\[
+     N_{\mathrm{eff}} = \frac{1}{\sum_{i=1}^{8} w_i^2}.
+\]
+Il vaut huit pour huit positions égales, et se rapproche de un quand une
+seule position concentre presque tout le capital. Le tableau donne la moyenne
+des douze valeurs obtenues en 2026.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Yrrr@{}}
+\toprule
+\textbf{Pondération} & \textbf{Nombre effectif moyen} & \textbf{Vol. ann.} & \textbf{Rdt. total}\\
+\midrule
+Marché sans plafond & \(1{,}80\) & \(50{,}06\,\%\) & \(-48{,}14\,\%\)\\
+Marché plafonné & \(4{,}54\) & \(51{,}69\,\%\) & \(-48{,}26\,\%\)\\
+Marché équipondéré & \(8{,}00\) & \(49{,}36\,\%\) & \(-49{,}03\,\%\)\\
+\bottomrule
+\end{tabularx}}
+
+\begin{center}
+\includegraphics[page=4,width=\linewidth]{images/courbes.pdf}\par
+{\footnotesize\color{muted}Poids cibles du 1\textsuperscript{er} janvier 2026.
+Les six autres lignes sont regroupées pour la lecture.}
+\end{center}
+
+Le plafond de \(30\,\%\) porte le nombre effectif moyen de 1,80 à 4,54.
+La volatilité augmente pourtant de 1,62 point. La concentration des poids et
+le risque du portefeuille répondent à deux questions différentes. Le second
+dépend également des volatilités individuelles et des corrélations.
+
+\subsubsection{Suivre une décision du classement à l'ordre}\label{decision}
+
+Dans l'onglet \textbf{Étude}, on choisit la période 2026 puis le lien
+vers l'entrée de LINK. Le journal du 1\textsuperscript{er} juillet permet
+de reconstituer le remplacement d'ADA dans l'indice plafonné.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Yrrr@{}}
+\toprule
+\textbf{Étape} & \textbf{XLM} & \textbf{LINK} & \textbf{ADA}\\
+\midrule
+Capitalisation du 29 juin (milliards USD) & 5,86 & 5,43 & 5,35\\
+Rang parmi les candidats & 7 & 8 & 9\\
+Poids cible du 1\textsuperscript{er} juillet & \(1{,}05\,\%\) & \(0{,}98\,\%\) & \(0{,}00\,\%\)\\
+Ordre signé en USDT & \(-0{,}14299\) & \(+0{,}60039\) & \(-0{,}64201\)\\
+\bottomrule
+\end{tabularx}}
+
+On classe les actifs avec les capitalisations du 29 juin et on vérifie
+l'historique des cours jusqu'au 30 juin. À la clôture du 1\textsuperscript{er}
+juillet, la valeur du portefeuille est de 61,53 USDT. La cible de LINK
+représente environ 0,60 USDT. Toutes lignes confondues, achats et ventes
+représentent 3,52 USDT. Le scénario de marché est calculé sans frais.
+
+\rubrique{Un dépassement entre deux rééquilibrages}
+ETH représente \(30\,\%\) à la clôture du 1\textsuperscript{er} décembre.
+Le 20 décembre, son poids vaut \(32{,}86\,\%\). Les quantités détenues
+n'ont pas changé. C'est l'évolution relative des prix qui modifie les poids.
+
+{\footnotesize\color{muted}Dans l'application, une date saisie dans
+\textbf{Composition} affiche la dernière décision disponible à cette date.}
+
+\newpage
+
+\section{Interface et vérification des calculs}\label{interface}
+
+\subsection{Reproduire une simulation et lire ses sorties}
+
+Dans \textbf{Backtest}, on part de l'un des neuf portefeuilles du menu.
+On choisit ensuite l'exposition et les frais. La case \textbf{Frais par ordre}
+applique par défaut 0,10\,\% par achat ou vente. On peut modifier le taux,
+puis cliquer sur \textbf{Lancer le backtest}. Décocher la case annule les frais
+et conserve le taux saisi. Flask transmet la configuration au moteur.
+
+\rubrique{Isoler le coût des transactions}
+Sur la page d'accueil, choisir \textbf{Même stratégie sans frais} dans
+\textbf{Comparer à}. De janvier 2020 au 20 décembre 2026, les 100 USDT
+de départ deviennent 3\,104,47 USDT sans frais et 2\,955,37 USDT avec frais.
+L'écart final de 149,10 USDT dépasse les 96,33 USDT de commissions car
+chaque prélèvement réduit le capital réinvesti. Les poids cibles restent
+identiques. Les bandes grisées indiquent la part gardée en USDT.
+
+Dans \textbf{Composition}, on lit les poids effectifs à la date choisie.
+Le journal distingue classement et exécution. La somme des contributions
+par actif et de la ligne des frais redonne le rendement de l'année choisie.
+\textbf{Exporter les CSV} fournit la configuration et les sept tableaux de
+chaque portefeuille affiché.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}llY@{}}
+\toprule
+\textbf{Attribut} & \textbf{Fichier} & \textbf{Ce qu'on peut vérifier}\\
+\midrule
+\code{track} & \code{track_record.csv} & Valeur, base 100, volumes, frais, drawdown, date du classement et détail du filtre BTC ou MVRV.\\
+\code{targets} & \code{target_weights.csv} & Répartition décidée à chaque sélection ou changement d'exposition.\\
+\code{weights} & \code{daily_weights.csv} & Dérive des poids d'un jour à l'autre.\\
+\code{scores} & \code{scores.csv} & Score de chaque candidat admissible.\\
+\code{orders} & \code{orders.csv} & Achats positifs et ventes négatives, en USDT. La première ligne est nulle.\\
+\code{metrics} & \code{metrics.csv} & Cinq indicateurs de performance.\\
+\code{contributions} & \code{contributions.csv} & Gains et pertes par actif, frais séparés, rapportés au capital initial.\\
+\bottomrule
+\end{tabularx}}
+
+La page \textbf{Étude} s'appuie sur les tableaux de \code{resultats}.
+Un clic sur un scénario permet de le recalculer. \textbf{Comparaison}
+isole le signal, les poids, l'exposition et les dix-huit retraits d'actif.
+\textbf{Essais} compare le brut au net sur trois périodes.
+\textbf{Données} donne accès aux quatre CSV d'entrée.
+
+\subsection{Tester les règles avant d'interpréter le résultat}
+
+On lance \code{python -m pytest -q} à la racine du dossier. Les tests de
+\code{test_engine.py} utilisent de petites séries dont on peut retrouver
+le résultat à la main. On modifie aussi les prix et les capitalisations
+après une date donnée, puis on vérifie que les décisions et les valeurs
+antérieures restent identiques.
+
+Dans \code{test_sources.py}, des réponses simulées vérifient la pagination,
+les erreurs et le cas d'une cotation postérieure à la fin de la simulation.
+\code{test_study.py} rapproche les frais, les ordres, les contributions
+annuelles et les tableaux. \code{test_app.py} relit une configuration
+exportée par l'application et compare la valeur finale à celle du moteur.
+\code{test_exposure.py} vérifie la chronologie des signaux.
+\code{test_trials.py} couvre les rotations, les dates du MVRV, les frais et les calendriers.
+
+\rubrique{Reproduction}
+La commande \texttt{python -m crypto\_backtest} exporte 34 scénarios.
+Avec l'option \texttt{-{}-study}, elle recrée onze tableaux dans
+\code{exports/etude} sans écraser les résultats fournis.
+\newpage
+
+\section{Contrôles et limites}\label{limites}
+
+\subsection{Recouper les prix et les performances}
+
+La première vérification consiste à relire les prix bruts. On a comparé
+815 clôtures du fichier \code{prices.csv} à 30 archives quotidiennes ou
+mensuelles de Binance, en vérifiant aussi les sommes de contrôle publiées.
+Les 815 valeurs concordent. La commande \texttt{python -m crypto\_backtest -{}-check}
+refait ce contrôle en ligne. Les adresses figurent dans \code{controle_archives.csv}.
+
+On a également rapproché deux cours de clôture Binance des prix CoinGecko
+relevés à minuit UTC le lendemain. Les deux séries n'ont ni la même devise
+de cotation ni exactement le même mode de construction. Cette comparaison
+permet de vérifier l'ordre de grandeur du mouvement.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Yrrr@{}}
+\toprule
+\textbf{Série} & \textbf{Début} & \textbf{Fin} & \textbf{Variation}\\
+\midrule
+BTC sur Binance en USDT & 88\,839,04 & 46\,442,97 & \(-47{,}72\,\%\)\\
+BTC sur CoinGecko en USD & 88\,764,13 & 46\,416,44 & \(-47{,}71\,\%\)\\
+ETH sur Binance en USDT & 3\,004,19 & 1\,541,58 & \(-48{,}69\,\%\)\\
+ETH sur CoinGecko en USD & 3\,003,85 & 1\,540,71 & \(-48{,}71\,\%\)\\
+\bottomrule
+\end{tabularx}}
+
+{\footnotesize\color{muted}Clôtures du 1\textsuperscript{er} janvier et du 20 décembre 2026.
+Les heures et valeurs non arrondies figurent dans \code{controle_prix.csv}.}
+
+\rubrique{Changer de source en conservant la configuration}
+Sur BTC et ETH, de janvier à juin 2024, on retrouve la même valeur
+chaque jour avec une collecte publique et sa relecture en CSV. On retrouve
+aussi les valeurs du jeu livré. On a refait ce contrôle sur ETH avec la
+tendance du MVRV et sur un indice BTC et ETH plafonné à 70\,\% de mars à juin 2026.
+
+On a comparé les 4\,007 rapports MVRV du fichier fourni à la série
+\code{CapMVRVCur} de Coin Metrics. Les valeurs concordent à six décimales.
+Ce contrôle porte sur les données disponibles lors de la comparaison. Il
+ne reconstitue pas les éventuelles révisions antérieures.
+
+\subsection{Limites}
+
+L'univers reste une sélection de dix-huit actifs encore cotés en décembre
+2026. La règle des 31 clôtures évite les achats avant cotation, mais elle
+ne réintroduit ni les titres disparus ni les anciennes catégories. Ce biais
+de survivance peut gonfler les performances, en particulier celles des
+premières années. Les historiques peuvent également être révisés.
+
+On suppose que les ordres sont exécutés à la clôture et que les quantités
+sont divisibles. On ignore le glissement de prix, les écarts entre cours
+acheteur et vendeur, la liquidité disponible et les variations de l'USDT face
+au dollar. Les comparaisons restent rétrospectives.
+\newpage
+
+\section{Conclusion}\label{conclusion}
+
+On voulait savoir ce qui compte le plus entre les actifs, les poids et le moment où
+l'on investit. Le tableau change une décision à la fois, de 2020 à 2026 et frais compris.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Yrrr@{}}
+\toprule
+\textbf{Portefeuille} & \textbf{Rdt. annualisé} & \textbf{Sharpe} & \textbf{Recul max.}\\
+\midrule
+Momentum, poids égaux & \(33{,}89\,\%\) & \(0{,}77\) & \(-84{,}14\,\%\)\\
+Faible volatilité, poids égaux & \(55{,}37\,\%\) & \(0{,}99\) & \(-78{,}24\,\%\)\\
+Faible volatilité, poids inverses & \(63{,}38\,\%\) & \(1{,}06\) & \(-76{,}91\,\%\)\\
+\quad avec tendance du BTC & \(62{,}52\,\%\) & \(1{,}16\) & \(-60{,}35\,\%\)\\
+\quad avec tendance du MVRV & \(68{,}96\,\%\) & \(1{,}36\) & \(-43{,}25\,\%\)\\
+\bottomrule
+\end{tabularx}}
+
+\textbf{Les actifs.} Remplacer le momentum par la faible volatilité ajoute \(0{,}21\) au Sharpe
+et environ 21 points de rendement annualisé. C'est le plus grand gain de rendement,
+mais il s'inverse en 2026 et dépend en partie de BNB.
+
+\textbf{Les poids.} La pondération inverse ajoute \(0{,}08\) au Sharpe. C'est l'effet le plus faible
+des trois, et il change aussi de signe en 2026 pour la faible volatilité.
+
+\textbf{Le moment.} La réserve en USDT explique une grande partie de la
+réduction du recul maximal. Avec le MVRV, ce recul atteint 43,25\,\% contre
+47,43\,\% pour le témoin à part cible fixe. En repartant en décembre 2025,
+le \(t\) de l'écart quotidien net vaut 1,39. Un seul intervalle récent
+et un univers choisi parmi les survivants ne permettent pas de conclure
+à un avantage durable.
+
+Sur cet échantillon, la sélection explique surtout le rendement et la
+part investie surtout le risque. Pour prolonger l'étude, on pourrait
+reconstituer l'univers disponible chaque mois, y compris les actifs radiés.
+On pourrait ensuite suivre une règle fixée à l'avance sur des données
+encore inconnues.
+
+Côté programmation, chaque ligne du tableau correspond à une ou deux clés modifiées dans le
+dictionnaire de configuration. Le moteur reste le même.
+
+\subsection*{Données et méthodes}
+{\small
+\textbf{Données.} CoinGecko, \href{https://docs.coingecko.com/reference/exchanges-id-tickers}{paires},
+\href{https://docs.coingecko.com/reference/coins-markets}{marchés} et
+\href{https://docs.coingecko.com/reference/coins-id-market-chart}{historique}.
+Binance, \href{https://github.com/binance/binance-public-data}{archives publiques},
+\href{https://python-binance.readthedocs.io/en/latest/market_data.html}{bougies historiques}
+et \href{https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints}{données au comptant}.
+Coin Metrics, \href{https://coverage.coinmetrics.io/asset-metrics/CapMVRVCur}{MVRV du Bitcoin}.
+
+\textbf{Méthode.} W. Sharpe, \href{https://web.stanford.edu/~wfsharpe/art/sr/SR.htm}{\emph{The Sharpe Ratio}}.
+M. Faber, \href{https://mebfaber.com/2017/12/13/episode-86-quantitative-approach-tactical-asset-allocation/}{allocation tactique par moyenne mobile}, adaptée ici au BTC.
+M. Ammann et al., \href{https://www.sebastianstoeckl.com/publications/wp2022_liebi_survivorship/}{\emph{Survivorship and Delisting Bias in Cryptocurrency Markets}}.}
+
+\label{fin-doc}
+\end{document}

@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+cache/
+exports/
+*.aux
+*.out
+*.log
+*.toc
+documentation/main.pdf
+documentation/bilan.pdf
+.vscode/
+.DS_Store

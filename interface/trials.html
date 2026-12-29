@@ -1,0 +1,50 @@
+{% extends "layout.html" %}
+{% block title %}Essais de stratégies{% endblock %}
+{% block content %}
+<main class="sheet comparison">
+  <div class="row heading">
+    <div><h1>Onze essais de stratégies</h1>
+      <p>{{ interval[0]|jour }} – {{ interval[1]|jour }} · 100 USDT au départ · 10 pb par achat et vente</p>
+    </div>
+    <a class="button" href="/export?study=1">Exporter l’étude ↓</a>
+  </div>
+  <div class="period-links">
+    {% for key, name in horizons.items() %}
+      <a href="/essais?horizon={{ key }}" {% if key==horizon %}aria-current="page"{% endif %}>{{ name }}</a>
+    {% endfor %}
+  </div>
+  <section>
+    <h2>Combien les arbitrages coûtent-ils ?</h2>
+    <p>Les deux rendements annuels reposent sur les mêmes décisions. La barre mesure la différence en points entre le brut et le net de frais. Chaque nom ouvre la simulation sur les dates choisies.</p>
+    {% set cost = 100 * (table.gross_annual - table.annual_return) %}
+    <div class="scroll-table"><table class="trials">
+      <thead><tr><th>Stratégie</th><th>Investi en moy.</th><th>Brut / an</th><th>Net / an</th><th>Écart (pts)</th><th>Sharpe net</th><th>Drawdown max.</th></tr></thead>
+      <tbody>{% for key, r in table.iterrows() %}
+        <tr {% if key in ['btc','cal_dernier'] %}class="check"{% endif %}>
+          <td><a href="/?preset={{ key }}&amp;start={{ interval[0] }}&amp;end={{ interval[1] }}{% if key=='cal_dernier' %}&amp;ref=cal_expiration{% endif %}">{{ labels[key] }} ↗</a>
+            {% if key=='btc' %}<small>Référence</small>{% elif key=='cal_dernier' %}<small>Contrôle</small>{% elif key in ['cal_rotation','cal_fomc','cal_mix'] %}<small>Avec panier</small>{% endif %}</td>
+          <td>{{ r.exposure|num(true,1) }}</td><td>{{ r.gross_annual|num(true) }}</td>
+          <td><strong>{{ r.annual_return|num(true) }}</strong></td>
+          <td><span class="cost" style="width:{{ (78 * cost[key] / cost.max())|round(2) }}px"></span>{{ cost[key]|num }}</td>
+          <td>{{ r.sharpe|num }}</td><td>{{ r.max_drawdown|num(true) }}</td>
+        </tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="reading">La rotation entre BTC et altcoins passe de {{ table.loc['cal_rotation','gross_annual']|num(true) }} à {{ table.loc['cal_rotation','annual_return']|num(true) }} par an une fois les frais déduits. Même avec 0,10 % par ordre, les achats et ventes répétés pèsent sur le rendement composé.</p>
+  </section>
+  <div class="data-grid">
+    <section>
+      <h2>Que détient-on réellement ?</h2>
+      <p>Huit règles arbitrent entre BTC et USDT. Les trois autres peuvent acheter un panier d’altcoins. La rotation et le mélange excluent ETH, le scénario des réunions de la Fed l’autorise. Les actifs trop récents restent exclus de la sélection.</p>
+      <p><a href="/comparaison?horizon={{ horizon }}#exposition">Garder un même panier pour comparer les règles ↗</a></p>
+    </section>
+    <section>
+      <h2>Quatrième ou dernier vendredi ?</h2>
+      <p>Un mois peut compter cinq vendredis. On conserve la règle du quatrième et on la recalcule autour du dernier, jour d’échéance mensuelle sur <a href="https://support.deribit.com/hc/en-us/articles/25944688876957-Contract-Introduction-Policy">Deribit</a>. On négocie le BTC au comptant, sans option.</p>
+      <p>Le rendement net annualisé passe de {{ table.loc['cal_expiration','annual_return']|num(true) }} à {{ table.loc['cal_dernier','annual_return']|num(true) }}.</p>
+    </section>
+  </div>
+  <footer>Ces essais sont exploratoires. Multiplier les règles augmente les chances d’obtenir un bon résultat par hasard.
+    <a href="/bilan" target="_blank" rel="noopener">Bilan (PDF)</a><a href="/donnees">Données et méthode</a>
+  </footer>
+</main>
+{% endblock %}

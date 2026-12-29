@@ -1,0 +1,136 @@
+{% extends "layout.html" %}
+{% block title %}Étude comparative{% endblock %}
+{% set long = mode == "long" %}
+{% block content %}
+<main class="sheet comparison">
+  <div class="row heading">
+    <div><h1>Étude comparative</h1>
+      <p>Du 1er janvier {{ '2020' if long else '2026' }} au 20 décembre 2026 · 100 USDT au départ · {{ '0,10 % par achat et vente' if long else 'Sans frais' }}</p>
+    </div>
+    <a class="button" href="/export?study=1">Exporter l’étude ↓</a>
+  </div>
+  <div class="period-links">
+    <a href="/etude" {% if long %}aria-current="page"{% endif %}>2020 à 2026 · Stratégies de prix</a>
+    <a href="/etude?period=2026" {% if not long %}aria-current="page"{% endif %}>2026 · Indices et stratégies</a>
+  </div>
+  <section>
+    <h2>{{ "Que change le filtre de tendance ?" if long else "Pourquoi les stratégies ont-elles perdu en 2026 ?" }}</h2>
+    {% if long %}
+      <p>On compare chaque portefeuille à sa version filtrée par la tendance du BTC. Le premier du mois, le portefeuille passe en USDT sans rémunération si le BTC a clôturé la veille à sa moyenne sur 200 jours ou en dessous.</p>
+    {% else %}
+      <p>Les 18 actifs reculent entre les deux clôtures. Le BTC passe de 88 839,04 à 46 442,97 USDT. L’indice de marché perd {{ ((table.loc['btc','total_return'] - table.loc['marche','total_return'])*100)|num }} point de plus que le BTC. Les stratégies sélectionnent des actifs même quand la majorité des cours baissent.</p>
+    {% endif %}
+    <div class="scroll-table"><table>
+      <thead><tr><th>Ouvrir le scénario</th><th>Rdt. total</th><th>Rdt. annualisé</th><th>Vol. annualisée</th><th>Sharpe</th><th>Drawdown max.</th><th>Valeur finale</th></tr></thead>
+      <tbody>{% for k, r in table.iterrows() %}
+        <tr><td><a href="/?preset={{ k }}{{ '&start=2026-01-01&fee_bps=0&ref=marche' if k=='btc' and not long }}">{{ labels[k] }} ↗</a></td>
+          <td>{{ r.total_return|num(true) }}</td><td>{{ r.annual_return|num(true) }}</td><td>{{ r.volatility|num(true) }}</td>
+          <td><strong>{{ r.sharpe|num }}</strong></td><td>{{ r.max_drawdown|num(true) }}</td><td>{{ r.final|num }}</td>
+        </tr>{% endfor %}
+      </tbody>
+    </table></div>
+    {% if long %}
+      <p class="reading">La faible volatilité filtrée reste investie {{ table.loc['vol_filtre','exposure']|num(true,1) }} des intervalles entre deux clôtures. Le recul maximal passe de {{ table.loc['vol_long','max_drawdown']|num(true) }} à {{ table.loc['vol_filtre','max_drawdown']|num(true) }}. Le rendement annualisé diminue de {{ (100*(table.loc['vol_long','annual_return']-table.loc['vol_filtre','annual_return']))|num }} point. <a href="/comparaison#exposition">Comparer ce filtre aux autres règles d’exposition ↗</a></p>
+    {% else %}
+      <p class="reading">Avec un taux sans risque nul, un Sharpe négatif indique un rendement quotidien moyen négatif. L’indice affiche {{ table.loc['marche','sharpe']|num }} et le BTC {{ table.loc['btc','sharpe']|num }}. La valeur de −1 ne signifie pas une perte de 100 %.</p>
+    {% endif %}
+  </section>
+  {% if long %}
+  <section>
+    <h2>Rendements par année</h2>
+    <p>La performance de 2021 pèse beaucoup dans le résultat cumulé. Sur les {{ years.loc[2021,'vol_filtre']|num(true) }} gagnés par la stratégie de faible volatilité filtrée cette année-là, BNB apporte {{ (annual_gains.loc[2021,'BNB']*100)|num }} points. <a href="/comparaison#univers">Refaire le calcul sans BNB ↗</a></p>
+    <div class="scroll-table"><table class="heat">
+      <thead><tr><th>Stratégie</th>{% for year in years.index %}<th>{{ year }}{{ '*' if loop.last }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for k in years.columns %}
+        <tr><td>{{ labels[k] }}</td>
+        {% for y, r in years[k].items() %}
+          <td class="{{ 'gain' if r>0 else 'loss' }}" style="--intensity:{{ [0.26, 0.045 + r|abs * 0.16]|min }}">{{ r|num(true,1) }}</td>
+        {% endfor %}</tr>{% endfor %}
+      </tbody>
+    </table></div>
+    <p>* En 2026, le calcul va du 31 décembre 2025 au 20 décembre 2026. L’étude 2026 seule commence à la clôture du 1er janvier, d’où une différence pour le BTC.</p>
+  </section>
+  <div class="data-grid">
+    <section>
+      <h2>Changer le point de départ</h2>
+      <p>Rendements cumulés depuis le 1er janvier de chaque année, jusqu’au 20 décembre 2026, avec les mêmes frais.</p>
+      <div class="scroll-table"><table>
+        <thead><tr><th>Départ</th><th>Faible vol.</th><th>Vol. filtrée</th><th>BTC</th><th>BTC filtré</th></tr></thead>
+        <tbody>{% for case, r in starts.iterrows() %}
+        <tr><td><a href="/?preset=vol_filtre&amp;start={{ case[-4:] }}-01-01&amp;ref=vol_long">{{ case[-4:] }} ↗</a></td>
+          {% for k in ['vol_long','vol_filtre','btc','btc_filtre'] %}<td class="{{ 'positive' if r[k]>0 else 'negative' }}">{{ r[k]|num(true) }}</td>{% endfor %}</tr>
+        {% endfor %}</tbody>
+      </table></div>
+      <p>Depuis 2022, avec le même filtre, les cinq actifs gagnent {{ starts.loc['depart_2022','vol_filtre']|num(true) }} contre {{ starts.loc['depart_2022','btc_filtre']|num(true) }} pour le BTC. Ces fenêtres ont la même date de fin et partagent une partie de leur historique.</p>
+      <p><a href="/?preset=vol_filtre&amp;start=2022-01-01&amp;ref=btc_filtre">Comparer à filtre identique ↗</a></p>
+    </section>
+    <section>
+      <h2>Sur 2 181 fenêtres de 365 jours</h2>
+      <p>Chaque jour, on compare la valeur du portefeuille à sa valeur 365 jours plus tôt. Les fenêtres se chevauchent.</p>
+      <div class="scroll-table"><table>
+        <thead><tr><th>Stratégie</th><th>En hausse</th><th>Devant BTC</th><th>Pire cas</th></tr></thead>
+        <tbody>{% for k,r in rolling.iterrows() %}
+        <tr><td>{{ labels[k] }}</td><td>{{ r.positive|num(true,1) }}</td><td>{{ r.above_btc|num(true,1) if k!='btc' else '—' }}</td>
+          <td>{{ r.worst|num(true,1) }}</td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+    </section>
+  </div>
+  <section>
+    <h2>La conclusion résiste-t-elle aux hypothèses ?</h2>
+    <p>On modifie une seule hypothèse de la stratégie de faible volatilité filtrée. Chaque ligne ouvre la simulation correspondante.</p>
+    {% set variants = [
+      ('depart_2020','Référence · 200 jours, 10 pb',''),
+      ('sans_frais','Sans frais','&fee_bps=0'), ('frais_25_pb','25 pb par ordre','&fee_bps=25'),
+      ('filtre_100j','Filtre de 100 jours','&trend_days=100'), ('filtre_300j','Filtre de 300 jours','&trend_days=300')] %}
+    <div class="scroll-table"><table>
+      <thead><tr><th>Variante</th><th>Rdt. annualisé</th><th>Vol. annualisée</th><th>Sharpe</th><th>Drawdown max.</th></tr></thead>
+      <tbody>{% for key, name, query in variants %}{% set r=sensitivity.loc[key] %}
+        <tr><td><a href="/?preset=vol_filtre&amp;ref={{ 'vol_filtre' if 'trend_days' in query else 'btc' }}{{ query }}">{{ name }} ↗</a></td>
+          <td>{{ r.annual_return|num(true) }}</td><td>{{ r.volatility|num(true) }}</td><td>{{ r.sharpe|num }}</td><td>{{ r.max_drawdown|num(true) }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <p>En conservant uniquement les 11 actifs admissibles dès janvier 2020, le rendement annualisé s’établit à {{ sensitivity.loc['univers_initial','annual_return']|num(true) }}. Présenter la meilleure moyenne mobile après avoir observé les résultats surestimerait sa portée.</p>
+  </section>
+  {% else %}
+  <section>
+    <h2>Huit actifs, trois façons de les pondérer</h2>
+    <p>Les trois indices retiennent les mêmes huit actifs chaque mois. Pour mesurer la concentration de chaque cible, on calcule l’inverse de la somme des poids au carré. On en prend la moyenne sur les douze dates.</p>
+    <div class="scroll-table"><table>
+      <thead><tr><th>Pondération</th><th>Nombre effectif moyen</th><th>Volatilité annualisée</th><th>Rendement total</th></tr></thead>
+      <tbody>{% for key, name in [('marche_libre','Capitalisation'),('marche','Plafond de 30 %'),('marche_egal','Poids égaux')] %}
+      {% set r = table.loc[key] %}
+      <tr><td><a href="/?preset={{ key }}&amp;ref={{ 'marche' if key!='marche' else 'marche_libre' }}">{{ name }} ↗</a></td>
+        <td><b>{{ r.effective_n|num }}</b> / 8</td><td>{{ r.volatility|num(true) }}</td><td>{{ r.total_return|num(true) }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <p>Le plafond répartit mieux les poids. La volatilité observée sur cette période reste supérieure à celle de l’indice sans plafond. <a href="/?preset=marche&amp;date=2026-07-01#decision">Voir l’entrée de LINK le 1er juillet ↗</a></p>
+  </section>
+  <div class="data-grid">
+    <section>
+      <h2>Qui explique la baisse de l’indice ?</h2>
+      <p>On rapporte la somme des gains et pertes quotidiens de chaque position aux 100 USDT de départ.</p>
+      <table><thead><tr><th>Actif</th><th>Contribution en points</th></tr></thead>
+        <tbody>{% for k, value in attribution.items() %}
+          <tr><td>{{ k }}</td><td><span class="loss-bar" style="width:{{ value|abs*350 }}%;{% if value>0 %}background:var(--accent){% endif %}"></span>{{ (value*100)|num }}</td></tr>
+        {% endfor %}</tbody>
+        <tfoot><tr><td>Total</td><td>{{ (attribution.sum()*100)|num }}</td></tr></tfoot>
+      </table>
+    </section>
+    <section class="explain">
+      <h2>Ce qu’on peut en déduire</h2>
+      <h3>Une forte concentration</h3>
+      <p>ETH et BTC expliquent ensemble {{ (-100*(attribution.BTC+attribution.ETH))|num }} points de perte. Le plafond de 30 % laisse une place importante aux deux plus grandes capitalisations.</p>
+      <h3>Le risque de rester investi</h3>
+      <p>Le momentum achète les meilleures performances relatives des 30 derniers jours. Les mieux classées peuvent toutes être négatives. Le filtre de tendance ajoute la possibilité de rester en USDT.</p>
+      <h3>Une comparaison à hypothèses identiques</h3>
+      <p>Sur les mêmes dates, avec dix points de base de frais par ordre, la stratégie de faible volatilité passe de {{ variants.loc['vol_long','total_return']|num(true) }} à {{ variants.loc['vol_filtre','total_return']|num(true) }} avec le filtre. Son Sharpe reste négatif.</p>
+      <p><a href="/?preset=vol_filtre&amp;ref=vol_long&amp;start=2026-01-01">Comparer les deux trajectoires ↗</a></p>
+    </section>
+  </div>
+  {% endif %}
+  <footer>Échantillon de 18 actifs encore cotés le 22 décembre 2026. Biais de survivance et exécution théorique à la clôture.
+    <a href="/donnees">Données et méthode</a><a href="/bilan">Bilan (PDF)</a><a href="/rapport" target="_blank" rel="noopener">Documentation (PDF)</a>
+  </footer>
+</main>
+{% endblock %}
