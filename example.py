@@ -1,12 +1,39 @@
-"""Reproduce the two comparisons in the project overview using the local CSV files."""
+"""Compare selection and weighting rules on the bundled daily prices."""
 
 import argparse
-from pathlib import Path
 
 import pandas as pd
 
 from crypto_backtest import run_backtest
 from crypto_backtest.sample import scenario
+
+
+def compare_strategies():
+    # Keep the universe, dates, lookback, monthly calendar and costs fixed.
+    base = scenario("mom_long")
+    results = {}
+    for signal in ("momentum", "low_vol"):
+        for weighting in ("equal", "inverse_vol"):
+            config = base | {"signal": signal, "weighting": weighting}
+            results[signal, weighting] = run_backtest(config)
+    return results
+
+
+def show_results(results, date):
+    rows = []
+    for (signal, weighting), result in results.items():
+        m = result.metrics
+        rows.append({
+            "Selection": signal, "Weights": weighting,
+            "CAGR": f"{m['annual_return']:.2%}", "Volatility": f"{m['volatility']:.2%}",
+            "Sharpe": f"{m['sharpe']:.3f}", "Max drawdown": f"{m['max_drawdown']:.2%}",
+        })
+    print(pd.DataFrame(rows).to_string(index=False))
+
+    # Each row is an asset held by at least one of the four strategies.
+    targets = pd.DataFrame({key: r.targets.loc[date] for key, r in results.items()})
+    print(f"\nTarget weights on {date}")
+    print(targets.loc[targets.sum(axis=1) > 0].to_string(float_format="{:.2%}".format))
 
 
 def compare_fees(rates):
@@ -21,56 +48,34 @@ def compare_fees(rates):
     return pd.DataFrame(rows).set_index("fee_bps")
 
 
-def draw_figures(returns, drawdowns):
-    import matplotlib.pyplot as plt
-    from matplotlib.ticker import PercentFormatter
-
-    folder = Path(__file__).parent / "figures"
-    folder.mkdir(exist_ok=True)
-    ink, teal, copper = "#103c46", "#1c7785", "#b4673f"
-
-    def axes(title, ylabel):
-        fig, ax = plt.subplots(figsize=(8, 3.7), layout="constrained")
-        ax.spines[["top", "right"]].set_visible(False)
-        ax.set_title(title, color=ink, weight="bold", pad=12)
-        ax.set_ylabel(ylabel, color=ink)
-        ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
-        return fig, ax
-
-    fig, ax = axes("When do trading costs change the ranking?", "Annualised return")
-    ax.plot(returns.index, returns.vol_filtre, "o-", color=teal, label="Low volatility with BTC filter")
-    ax.plot(returns.index, returns.cal_rotation, "o-", color=copper, label="Day-of-week rotation")
-    ax.set_xticks(returns.index)
-    ax.set_xlabel("Fee per purchase or sale (basis points)", color=ink)
-    ax.legend(loc="upper right", frameon=False, labelcolor=ink)
-    fig.savefig(folder / "trading-costs.png", dpi=180)
-    plt.close(fig)
-
-    fig, ax = axes("Drawdowns of the same low-volatility basket", "Decline from previous peak")
-    ax.plot(drawdowns.index, drawdowns.vol_long, color=copper, lw=1.2, label="Always invested")
-    ax.plot(drawdowns.index, drawdowns.vol_filtre, color=teal, lw=1.2, label="With BTC filter")
-    ax.set_ylim(-0.88, 0.02)
-    ax.set_xlim(drawdowns.index[0], drawdowns.index[-1])
-    ax.legend(loc="lower left", frameon=False, labelcolor=ink)
-    fig.savefig(folder / "drawdowns.png", dpi=180)
-    plt.close(fig)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--figures", action="store_true", help="Plot all 16 fee levels with Matplotlib.")
+    parser.add_argument("--fees", action="store_true", help="Also compare costs for two exposure rules.")
+    parser.add_argument("--figures", action="store_true", help="Save the plots using Matplotlib.")
     args = parser.parse_args()
-    returns = compare_fees(range(16) if args.figures else [0, 5, 6, 10])
-    print("Annualised returns by fee (basis points)")
-    print(returns.to_string(float_format="{:.2%}".format))
 
-    drawdowns = {}
-    for key in ("vol_long", "vol_filtre"):
-        result = run_backtest(scenario(key))
-        drawdowns[key] = result.track.drawdown
-        print(f"{key} maximum drawdown {result.metrics['max_drawdown']:.2%}")
+    date = "2026-07-01"
+    results = compare_strategies()
+    show_results(results, date)
+
+    basket = results["low_vol", "inverse_vol"]
+    filtered = run_backtest(scenario("vol_filtre"))
+    print("\nMaximum drawdown of the inverse-volatility basket")
+    print(f"Always invested  {basket.metrics['max_drawdown']:.2%}")
+    print(f"BTC trend filter {filtered.metrics['max_drawdown']:.2%}")
+
+    if args.fees:
+        returns = compare_fees(range(16) if args.figures else [0, 5, 6, 10])
+        print("\nAnnualised returns by fee (basis points)")
+        print(returns.to_string(float_format="{:.2%}".format))
+
     if args.figures:
-        draw_figures(returns, pd.DataFrame(drawdowns))
+        from plot_examples import plot_strategies, plot_drawdowns, plot_costs
+
+        plot_strategies(results, date)
+        plot_drawdowns(basket, filtered)
+        if args.fees:
+            plot_costs(returns)
 
 
 if __name__ == "__main__":
