@@ -1,5 +1,7 @@
 # CryptoRebalance
 
+[![Tests](https://github.com/TomBussard/CryptoRebalance/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/TomBussard/CryptoRebalance/actions/workflows/tests.yml)
+
 **An object-oriented Python backtesting engine with 34 scenarios across a universe of 18 crypto assets.** A `Strategy` object combines rules for asset selection, position sizing and market exposure. Changing those rules lets us build a capped market index, pick DeFi tokens by momentum or rotate between Bitcoin, altcoins and USDT.
 
 I built this project with **Daphné Lotterie and Clement Calviac** at Université Paris Dauphine – PSL. The Python API and the local Flask dashboard share the same portfolio and trading logic.
@@ -219,6 +221,8 @@ For daily portfolio value $V_t$ after trading, let $R_t = V_t/V_{t-1}-1$. The [p
 Annualised return is the geometric growth rate $(V_T/V_0)^{365/T}-1$ over $T$ daily intervals. The Sharpe ratio uses the arithmetic mean of daily returns, which explains why dividing the annualised return column by the volatility column gives a different number.
 
 ## Run locally
+
+[GitHub Actions](https://github.com/TomBussard/CryptoRebalance/actions/workflows/tests.yml) runs the full test suite on Ubuntu with Python 3.12 for each push to `main` and each pull request targeting `main`. The tests use the bundled data and require no exchange credentials.
 
 We tested the project with 64-bit Python 3.12. On Windows, double-click [LANCER.cmd](LANCER.cmd) to create the environment, install dependencies and open the dashboard. For a manual setup, create a virtual environment in the repository root with `python -m venv .venv`. Activate it with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS and Linux.
 
